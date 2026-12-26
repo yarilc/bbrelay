@@ -40,7 +40,7 @@ Assignments SHALL apply only to the current unit. The next queued unit SHALL bec
 - **THEN** the runner holds the turn and `status` shows the deadline 90 minutes after the assignment
 
 ### Requirement: Report outcomes
-A worker SHALL close its turn with `bbrelay report <outcome> --file <report>`. The planner, runner and archiver SHALL report `done` or `blocked`. The verifier SHALL report `pass`, `fail` or `blocked`. Any other outcome SHALL be refused with exit code 2. A report SHALL give the turn back to the coordinator.
+A worker SHALL close its turn with `bbrelay report <outcome> --file <report> --assignment <number>`, naming the assignment it answers. `report` SHALL refuse with exit code 2 when that assignment is not the open one. The planner, runner and archiver SHALL report `done` or `blocked`. The verifier SHALL report `pass`, `fail` or `blocked`. Any other outcome SHALL be refused with exit code 2. A report SHALL give the turn back to the coordinator.
 
 #### Scenario: Verifier reports done
 - **WHEN** the verifier runs `bbrelay report done`
@@ -94,11 +94,15 @@ The frontier of the current unit SHALL be:
 - **THEN** an assignment to the runner or to the planner is accepted, and an assignment to the verifier exits with code 2
 
 ### Requirement: Revocation
-The coordinator SHALL be able to close an open assignment with `bbrelay revoke`. The turn SHALL return to the coordinator, and the frontier SHALL stay unchanged, as after a `blocked` report. A later report from the revoked worker SHALL be refused with exit code 2.
+The coordinator SHALL be able to close an open assignment with `bbrelay revoke`. The turn SHALL return to the coordinator, and the frontier SHALL stay unchanged, as after a `blocked` report. A later report from the revoked worker for the revoked assignment SHALL be refused with exit code 2, also when the coordinator has assigned the same role again.
 
 #### Scenario: Deadline expired, turn revoked
 - **WHEN** the runner's deadline expired and the coordinator runs `bbrelay revoke`
 - **THEN** the coordinator holds the turn, an assignment to the runner or the planner is accepted, and a report from the runner for the revoked assignment exits with code 2
+
+#### Scenario: Revoked worker assigned again
+- **WHEN** the coordinator revokes the runner's assignment, assigns the runner again, and the runner then reports with `--assignment` naming the revoked assignment
+- **THEN** `report` exits with code 2, names the open assignment and `bbrelay wait`, and the runner keeps the turn on the new assignment
 
 ### Requirement: Round limit
 Each verifier `fail` on a unit SHALL count as one round. After the fifth round the unit SHALL be escalated, and `assign` SHALL refuse with exit code 2 until the operator resumes or abandons it.

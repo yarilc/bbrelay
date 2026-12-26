@@ -136,9 +136,10 @@ class RoleCardTest(BoardTestCase):
         self.assertExit(result, code)
         return result.stdout
 
-    def assertCard(self, output, role):
+    def assertCard(self, output, role, assignment=None):
         token = self.tokens[role]
-        card = bbrelay.role_card(role, "opencode", token, "add-foo")
+        label = "%06d" % assignment if assignment else None
+        card = bbrelay.role_card(role, "opencode", token, "add-foo", label)
         self.assertTrue(output.endswith(card), output)
         self.assertIn("Role card: %s, skill bbrelay-%s." % (role, role), card)
         self.assertIn("`bbrelay wait --timeout 3600 --as %s:%s`" % (role, token), card)
@@ -146,8 +147,8 @@ class RoleCardTest(BoardTestCase):
             self.assertIn("`bbrelay assign <role> --file <brief> --as coordinator:%s`" % token,
                           card)
         else:
-            self.assertIn("`bbrelay report <outcome> --file <report> --as %s:%s`"
-                          % (role, token), card)
+            self.assertIn("`bbrelay report <outcome> --file <report> --as %s:%s "
+                          "--assignment %s`" % (role, token, label), card)
             self.assertIn("- Outcomes: %s." % ", ".join(bbrelay.OUTCOMES[role]), card)
             self.assertIn("- Skills: %s." % ", ".join(bbrelay.OPENSPEC_SKILLS[role]), card)
         self.assertIn("never push", card)
@@ -158,7 +159,8 @@ class RoleCardTest(BoardTestCase):
                 assignment = self.assign(role, unit="add-foo", body="Step for the %s.\n" % role)
                 output = self.wait(role)
                 self.assertIn("Step for the %s." % role, output)
-                self.assertCard(output, role)
+                self.assertIn("Your turn: message %06d" % assignment, output)
+                self.assertCard(output, role, assignment)
                 self.report(role, "blocked", assignment, unit="add-foo")
 
     def test_card_names_the_unit(self):

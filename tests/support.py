@@ -258,8 +258,15 @@ class GroupTestCase(BoardTestCase):
         self.assertExit(result, code)
         return result
 
-    def cli_report(self, role, outcome, text="Report.\n", code=0):
-        result = self.as_role(role, "report", outcome, "--file", self.text_file(text))
+    def open_label(self):
+        """The open assignment's number, or 000001 when none is open."""
+        opened = self.state().open
+        return opened.label if opened is not None else "000001"
+
+    def cli_report(self, role, outcome, text="Report.\n", code=0, assignment=None):
+        """Report through the CLI, on the open assignment unless `assignment` names one."""
+        result = self.as_role(role, "report", outcome, "--file", self.text_file(text),
+                              "--assignment", assignment or self.open_label())
         self.assertExit(result, code)
         return result
 

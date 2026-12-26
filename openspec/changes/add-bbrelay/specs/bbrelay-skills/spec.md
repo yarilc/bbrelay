@@ -63,11 +63,11 @@ Every role skill SHALL state that the role never pushes, never writes the board'
 - **THEN** the archiver does not push and reports `blocked`, naming the request
 
 ### Requirement: Role card with every delivery
-Every delivery by `wait` SHALL end with the caller's role card: its role, its allowed outcomes, the skills it uses, what it must not do, and the exact `report` and `wait` commands with its `--as` value.
+Every delivery by `wait` SHALL end with the caller's role card: its role, its allowed outcomes, the skills it uses, what it must not do, and the exact `report` and `wait` commands with its `--as` value. A worker's `report` command SHALL carry the delivered assignment's number in `--assignment`.
 
 #### Scenario: Delivery after a context compaction
 - **WHEN** a runner whose context was compacted receives an assignment from `wait`
-- **THEN** the output ends with the runner's role card, including the `report` and `wait` commands with its `--as` value
+- **THEN** the output ends with the runner's role card, including the `report` command with its `--as` value and the assignment's number, and the `wait` command
 
 ### Requirement: Required OpenSpec skills
 `join` SHALL refuse a worker, with exit code 2, when the skill directory of the session's harness lacks one of the role's OpenSpec skills. It SHALL name the missing skills:

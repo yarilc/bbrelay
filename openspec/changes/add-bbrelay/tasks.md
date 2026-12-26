@@ -102,7 +102,7 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 
 ## 8. Integration
 
-- [ ] 8.1 Write `tests/test_group.py`, a simulation of a full group: five sessions as separate processes, each looping on `wait`, `report` and `assign` as its role card states, on a temporary workspace with two Git repositories. Cover:
+- [x] 8.1 Write `tests/test_group.py`, a simulation of a full group: five sessions as separate processes, each looping on `wait`, `report` and `assign` as its role card states, on a temporary workspace with two Git repositories. Cover:
   - a unit with a failed round, a plan update, a pass and an archive;
   - a failed round fixed by the runner without a plan update;
   - a `blocked` answer;
@@ -111,8 +111,8 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
   - a planned unit without a planner.
 
   Verify that the simulation passes and that `log --unit` matches the expected sequence.
-- [ ] 8.2 Run the unit suite under Python 3.9 in the Rocky Linux 9 image with `--interactive --network=none --read-only`, and under this session's Python. Verify that both pass, and record them in `docs/validation.md`.
-- [ ] 8.3 Create `docs/validation.md`, listing every check of this change with its result, or as unavailable in the session with the reason. Then run `openspec validate --all --strict`, `git diff --check`, and `python3 -I ../hull-core/.github/scripts/privacy.py check --ref refs/heads/<branch>` from this checkout. The privacy check needs this repository's public baseline in hull-core (design D17); until the hull-core family change adds it, record the check as unavailable, with the reason, and run it before the first push. Verify that everything else passes, that every check of groups 2 to 8 appears in `docs/validation.md`, and record the final run there.
+- [x] 8.2 Run the unit suite under Python 3.9 in the Rocky Linux 9 image with `--interactive --network=none --read-only`, and under this session's Python. Verify that both pass, and record them in `docs/validation.md`.
+- [x] 8.3 Create `docs/validation.md`, listing every check of this change with its result, or as unavailable in the session with the reason. Then run `openspec validate --all --strict`, `git diff --check`, and `python3 -I ../hull-core/.github/scripts/privacy.py check --ref refs/heads/<branch>` from this checkout. The privacy check needs this repository's public baseline in hull-core (design D17); until the hull-core family change adds it, record the check as unavailable, with the reason, and run it before the first push. Verify that everything else passes, that every check of groups 2 to 8 appears in `docs/validation.md`, and record the final run there.
 
 ## Follow-up after closure
 

@@ -195,7 +195,8 @@ class UnitsWithoutRepositoriesTest(GroupTestCase):
         empty.mkdir()
         environment = clean_environment(PATH=str(empty))
         result = self.run_cli("report", "done", "--file", self.text_file(), "--as",
-                              "runner:" + self.tokens["runner"], environment=environment)
+                              "runner:" + self.tokens["runner"], "--assignment",
+                              self.open_label(), environment=environment)
         self.assertExit(result, 0)
         self.assertNotIn("commits", self.state().messages[-1].fields)
 

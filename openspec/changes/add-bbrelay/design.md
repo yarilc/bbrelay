@@ -386,7 +386,9 @@ Each delivery from `wait` ends with a short role card:
 - the role and its allowed outcomes;
 - the skills it uses;
 - what it must not do;
-- the exact `report` and `wait` commands with its `--as`.
+- the exact `report` and `wait` commands with its `--as`. A worker's
+  `report` command also carries `--assignment <number>`, the number of the
+  delivered assignment (D10).
 
 The skill only bootstraps a session. After a context compaction the card is
 back at the next turn, so a worker cannot forget to return to `wait`.
@@ -448,6 +450,12 @@ For example:
 
 - `revoke` lets the coordinator close an open assignment, for example after
   its deadline expires.
+- `report` names the assignment it answers with `--assignment <number>`, and
+  refuses when that assignment is not the open one. Without it, a late
+  report on a revoked assignment would close a new assignment to the same
+  role, which the worker never read (found while writing the group
+  simulation; operator decision, 2026-12-26). The role card gives the exact
+  command with the number.
 - The fifth verifier `fail` of a unit escalates the unit. `assign` refuses
   until the operator runs `unit resume <name>`, which grants five more
   rounds, or `unit abandon <name>`. Both are interactive operator commands,

@@ -123,6 +123,31 @@ class RevocationTest(GroupTestCase):
         self.assertIn("the coordinator holds the turn, not the runner", late.stderr)
         self.cli_assign("runner")
 
+    def test_revoked_worker_assigned_again(self):
+        self.cli_assign("runner", "--deadline", "1s")
+        revoked = self.open_label()
+        self.assertExit(self.as_role("coordinator", "revoke"), 0)
+        self.cli_assign("runner")
+        current = self.open_label()
+        self.assertNotEqual(revoked, current)
+        before = self.tree()
+        late = self.cli_report("runner", "done", code=2, assignment=revoked)
+        self.assertIn("assignment %s is not open" % revoked, late.stderr)
+        self.assertIn("the runner's open assignment is %s" % current, late.stderr)
+        self.assertIn("bbrelay wait", late.stderr)
+        self.assertEqual(before, self.tree())
+        self.assertEqual(self.state().holder, "runner")
+        self.assertEqual(self.state().open.label, current)
+        self.cli_report("runner", "done", assignment=current)
+        self.assertEqual(self.state().messages[-1].get("assignment"), current)
+
+    def test_assignment_number_forms(self):
+        self.cli_assign("runner")
+        for value in ("abc", "0", "-3", "7a", ""):
+            result = self.cli_report("runner", "done", code=2, assignment=value or " ")
+            self.assertIn("--assignment", result.stderr)
+        self.cli_report("runner", "done", assignment=str(int(self.open_label())))
+
     def test_revoke_without_an_open_assignment(self):
         result = self.as_role("coordinator", "revoke")
         self.assertExit(result, 2)

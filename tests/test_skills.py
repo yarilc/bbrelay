@@ -122,8 +122,8 @@ class SkillFilesTest(unittest.TestCase):
                 body = flat(split(self.read(role))[1])
                 self.assertIn("Exit code 3 from `bbrelay wait` means no turn yet: run the same "
                               "command again, the same way, and do nothing else.", body)
-                self.assertIn("`bbrelay report <outcome> --file <report> --as %s:<token>`"
-                              % role, body)
+                self.assertIn("`bbrelay report <outcome> --file <report> --as %s:<token> "
+                              "--assignment <number>`" % role, body)
                 for outcome in bbrelay.OUTCOMES[role]:
                     self.assertIn("`%s`" % outcome, body)
 

@@ -25,8 +25,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   wait instruction, and the README lists each harness's skill folder, skill
   invocation, wait strategy, `--timeout` and extra setup.
 - Units and the enforced cycle: `unit add`, `assign` with `--deadline`,
-  `report`, `revoke`, `log --unit`, and the operator's `unit resume` and
-  `unit abandon`. The CLI derives each unit's frontier from the log,
+  `report`, which names its assignment with `--assignment`, `revoke`,
+  `log --unit`, and the operator's `unit resume` and `unit abandon`. The
+  CLI derives each unit's frontier from the log,
   escalates a unit at its fifth failed verification, and checks the Git
   state of the unit's repositories at each handover.
 - The five role skills, with `agents/openai.yaml` for Codex. `init`
@@ -38,3 +39,4 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tools/pack.py`, which builds the reproducible release archive
   `bbrelay-<version>.tar` and its `SHA256SUMS`, and the README sections on
   installation, removal and releasing.
+- A simulation of a full group of five sessions as separate processes.

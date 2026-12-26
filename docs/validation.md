@@ -5,6 +5,76 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 8: integration and final run (2026-12-26)
+
+**Reports name their assignment.** Writing the simulation showed that a
+late report on a revoked assignment would close a later assignment to the
+same role. The operator chose, on 2026-12-26, that `report` requires
+`--assignment <number>` and refuses a number that is not the open
+assignment (design D10, "Report outcomes" and "Revocation"). The role card
+and the worker skills give the command with the number, and the role skill
+fingerprints were rebuilt, since no release has shipped them yet.
+
+- `tests/test_cycle.py` adds "Revoked worker assigned again": the stale
+  report exits with `2`, names both assignments and `bbrelay wait`, and the
+  runner keeps the turn. It also checks the accepted and refused forms of
+  the number.
+- `tests/test_wait.py` checks that the role card gives `--assignment` with
+  the delivered number, and `tests/test_skills.py` checks the worker skills'
+  report text.
+
+**Task 8.1.** `tests/test_group.py` starts five processes of
+`tests/group_session.py`, one per role, on a temporary workspace with two
+Git repositories, each as a different harness. A session uses the CLI's
+commands only: it runs the wait command that `join` printed, and reports
+with the command of its role card. The coordinator queues four units and
+takes each next step from the delivered report:
+
+| Unit | What it covers |
+| --- | --- |
+| `add-alpha` | a failed round with `problem: plan`, a plan update, a pass and an archive |
+| `fix-beta` | a `blocked` runner answered in the next assignment, then a failed round fixed by the runner without a plan update |
+| `tune-gamma` | a planned unit without a planner; the runner's first assignment passes its 1-second deadline, the coordinator revokes it, and the runner's late report is refused |
+| `drop-delta` | five failed rounds; the next assignment is refused, and the coordinator stops to tell the operator |
+
+The test checks every unit's `log --unit` sequence against the expected
+one, the `status` of the escalated unit, that every session left the
+board, the merge commits on each `main`, the archived plans and the merged
+code. It passed three times in a row on the host, in about 11 s each.
+
+**Task 8.2.** The Rocky Linux 9 image ran the whole suite with
+`podman run --rm --interactive --network=none --read-only --pull=never`,
+the repository mounted read-only and `TMPDIR` on a scratch mount; a write
+to `/` failed with "Read-only file system". This session's Python ran the
+suite in four parts. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 83 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK, none skipped |
+| C | `test_status`, `test_wait`, `test_cycle`, `test_group` | 41 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 207 tests, OK, 20 skipped |
+
+The host had Python 3.11.2, git 2.39.5 and GNU tar 1.34. The image has no
+git, so its 20 skipped tests are the ones that need git, the group
+simulation among them: the simulation ran on the host only.
+
+**Task 8.3.** On the branch `add-bbrelay`, before the commit of this group:
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --all --strict` | 1 item, passed |
+| `git diff --check` over the branch since `main`, and over the working tree | no output, exit 0 |
+| `python3 -I ../hull-core/.github/scripts/privacy.py check --ref refs/heads/add-bbrelay` | unavailable: exit 2, "Expected exactly one public baseline" |
+
+The privacy check refuses every ref until the hull-core family change adds
+this repository's initial commit to the script's public baselines (design
+D17). It runs before the first push.
+
+Every task of groups 2 to 7 is named in an entry below with its checks, and
+this entry holds group 8 and the final run.
+
 ### Group 7: release archive (2026-12-26)
 
 - `tests/test_pack.py` (task 7.1) covers "Release archive layout",
@@ -153,13 +223,13 @@ Python 3.11.2 with git 2.39.5. Results:
 
 ### Group 4: harness profiles (2026-12-26)
 
-- `tests/test_harness.py` covers "Harness identification" and "Wait
-  instruction per harness": the `AI_AGENT` values, the own variables of
+- `tests/test_harness.py` (task 4.1) covers "Harness identification" and
+  "Wait instruction per harness": the `AI_AGENT` values, the own variables of
   Codex, Antigravity CLI and Rovo Dev without `AI_AGENT`, `--harness` over
   `AI_AGENT`, an unidentified harness, and each harness's instruction and
   `--timeout`, with both Codex forms.
-- `tests/test_readme.py` checks that the README's harness table, wait
-  instructions and extra setup match the profiles.
+- `tests/test_readme.py` (task 4.2) checks that the README's harness table,
+  wait instructions and extra setup match the profiles.
 - The Codex `rust-v0.179.0` source, read under the workspace scratch folder
   without running it, confirmed `background_terminal_max_timeout` for the
   README: a top-level `config.toml` key, in milliseconds, default 300 000,

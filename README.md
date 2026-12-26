@@ -268,7 +268,8 @@ always safe. It wakes the model only when there is something to do:
 
 Every delivery ends with the session's role card: its role, its outcomes,
 its OpenSpec skills, its contract and limits, and the exact `report` and
-`wait` commands with its `--as` value. The coordinator's card has the
+`wait` commands with its `--as` value. A worker's `report` command carries
+the assignment's number. The coordinator's card has the
 `assign` and `revoke` commands instead of `report`. A session whose context
 was compacted finds its contract again at its next turn.
 
@@ -291,9 +292,13 @@ role must be allowed by the cycle (see "The cycle" below). `--deadline`
 takes a duration such as `90m` or `1h30m`. When it passes without a report,
 the coordinator's `wait` exits with code 4.
 
-### `bbrelay report <outcome> --file <report> --as <role>:<token>`
+### `bbrelay report <outcome> --file <report> --as <role>:<token> --assignment <number>`
 
-Closes the worker's turn and gives it back to the coordinator. The planner,
+Closes the worker's turn and gives it back to the coordinator.
+`--assignment` names the assignment that the report answers: the number
+that `wait` printed with it, such as `000007`. `report` refuses when that
+assignment is not open, so a late report on a revoked assignment cannot
+close a newer one. The planner,
 the runner and the archiver report `done` or `blocked`. The verifier
 reports `pass`, `fail` or `blocked`. A `blocked` report carries a question
 or a problem for the coordinator, and is not checked against Git.
@@ -302,7 +307,7 @@ or a problem for the coordinator, and is not checked against Git.
 
 Closes the open assignment, for example after its deadline, and gives the
 turn back to the coordinator. A later report for that assignment is
-refused.
+refused, also after the coordinator assigns the same role again.
 
 ### `bbrelay log --unit <name>`
 

@@ -906,7 +906,7 @@ SHARED_LIMITS = ("never push, never write the board's files except through bbrel
 # BEGIN RELEASED FINGERPRINTS
 RELEASED_FINGERPRINTS = {
     "bbrelay-archiver/SKILL.md": (
-        "3e52d38f2b102cdd549a7e8db0f58825cd9a1d064fa98c3e8df7b5b43fd9426e",
+        "b2dcdb298ee811ee465e6c6346755056295c9c58f953829555c54bc648a13e27",
     ),
     "bbrelay-archiver/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
@@ -918,19 +918,19 @@ RELEASED_FINGERPRINTS = {
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-planner/SKILL.md": (
-        "73f3125f230cbbf1de3effe257a60b41401f072231cbe2a52bfca3dcc6e26860",
+        "ef2de69071a60fb9dd0e6e22fc480501ec02e49be6fab95bf5f8f4668f12916c",
     ),
     "bbrelay-planner/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-runner/SKILL.md": (
-        "a6541baf4c21708d06ab630581c11ed536ff194e61cedbeda29fd421760a9f1d",
+        "b9460d40fa36342b03c4260cc70bc72304d463ae0c69b814fc001027b1680c47",
     ),
     "bbrelay-runner/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-verifier/SKILL.md": (
-        "ea243747ae7ffd2cd23bfc4f669ee956a284dab8479c827c4ab11fda5b2a60e9",
+        "7dc8ee82bf22e6b24bdb1944d531da24d607c45196e38afd200495da322f10ee",
     ),
     "bbrelay-verifier/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
@@ -1087,7 +1087,7 @@ def invocation_lines():
     return lines
 
 
-def role_card(role, harness, token, unit=None):
+def role_card(role, harness, token, unit=None, assignment=None):
     """The role card that ends every delivery of `wait` (design D8)."""
     session_value = "%s:%s" % (role, token)
     lines = ["", "Role card: %s, skill bbrelay-%s." % (role, role)]
@@ -1109,9 +1109,10 @@ def role_card(role, harness, token, unit=None):
                      "`bbrelay revoke --as %s`." % (session_value, session_value))
         lines.append("- After each assignment, wait for the report. %s" % waiting)
     else:
-        lines.append("- Report: `bbrelay report <outcome> --file <report> --as %s`, with the "
-                     "report outside the unit's repositories, or `--file -` and the text on "
-                     "standard input." % session_value)
+        lines.append("- Report: `bbrelay report <outcome> --file <report> --as %s "
+                     "--assignment %s`, with the report outside the unit's repositories, or "
+                     "`--file -` and the text on standard input."
+                     % (session_value, assignment or "<number>"))
         lines.append("- Then wait for your next turn. %s" % waiting)
     lines.append("- " + WAIT_RESULTS)
     return "\n".join(lines) + "\n"
@@ -1685,7 +1686,9 @@ def check_report(state, role, outcome, expected=None):
         raise Refusal("the %s holds the turn, not the %s. Nothing was written."
                       % (state.holder, role))
     if expected is not None and opened.label != expected:
-        raise Refusal("assignment %s is no longer open; nothing was written" % expected)
+        raise Refusal("assignment %s is not open: the %s's open assignment is %s. Read it with "
+                      "`bbrelay wait`, then report on it with `--assignment %s`. You keep the "
+                      "turn; nothing was written." % (expected, role, opened.label, opened.label))
     allowed = OUTCOMES[role]
     if outcome not in allowed:
         raise Refusal("the %s reports one of %s, not %r. You keep the turn; nothing was written."
@@ -1693,12 +1696,21 @@ def check_report(state, role, outcome, expected=None):
     return opened, state.unit_by_name.get(opened.get("unit", ""))
 
 
+def parse_assignment(value):
+    """The label of an assignment number given as 7 or 000007."""
+    if not re.match(r"[0-9]{1,12}\Z", value or "") or int(value) == 0:
+        raise Refusal("--assignment takes the number of the assignment that `wait` delivered, "
+                      "such as 000007, not %r" % value)
+    return "%06d" % int(value)
+
+
 def command_report(arguments):
     board = find_board()
     role, registration = session(board, arguments.session)
     token = parse_session(arguments.session)[1]
     outcome = arguments.outcome
-    assignment, unit = check_report(derive(board), role, outcome)
+    expected = parse_assignment(arguments.assignment)
+    assignment, unit = check_report(derive(board), role, outcome, expected)
     body = read_text(arguments.file, "report")
     commits = None
     if unit is not None:
@@ -1933,7 +1945,8 @@ def command_wait(arguments):
                 unit = result[1].get("unit") if result[1] is not None else None
                 if role == "coordinator" or not unit:
                     unit = state.current.name if state.current is not None else None
-                card = role_card(role, registration.get("harness"), token, unit)
+                label = result[1].label if result[1] is not None else None
+                card = role_card(role, registration.get("harness"), token, unit, label)
                 return print_turn(result, card)
             moment = now()
             if moment >= end:
@@ -2098,6 +2111,9 @@ def build_parser():
     sub.add_argument("outcome", help="done or blocked; the verifier reports pass, fail or "
                                      "blocked")
     add_session(sub)
+    sub.add_argument("--assignment", required=True, metavar="NUMBER",
+                     help="the number of the assignment that this report answers, as `wait` "
+                          "delivered it")
     sub.add_argument("--file", required=True, metavar="REPORT",
                      help="the report, a Markdown file, or - for standard input")
 
