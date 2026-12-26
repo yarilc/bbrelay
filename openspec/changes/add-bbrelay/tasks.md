@@ -56,20 +56,20 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 
 ## 5. Units and enforced cycle (`bbrelay-cycle`)
 
-- [ ] 5.1 Implement `unit add`, the queue and the current unit (design D9). Verify with `tests/test_units.py` against the scenarios of "Unit queue" and "One unit in progress", including names that are invalid, duplicate or not a Git checkout.
-- [ ] 5.2 Implement `assign`, with `--deadline`, `report`, with the outcomes for each role, and `revoke` (design D10). Verify with `tests/test_cycle.py` against the scenarios of "Assignment", "Report outcomes" and "Revocation".
-- [ ] 5.3 Implement the frontier of the current unit, derived from the log, the round count, the escalation at the fifth `fail`, and the interactive `unit resume` and `unit abandon` (design D10). Verify with `tests/test_transitions.py`:
+- [x] 5.1 Implement `unit add`, the queue and the current unit (design D9). Verify with `tests/test_units.py` against the scenarios of "Unit queue" and "One unit in progress", including names that are invalid, duplicate or not a Git checkout.
+- [x] 5.2 Implement `assign`, with `--deadline`, `report`, with the outcomes for each role, and `revoke` (design D10). Verify with `tests/test_cycle.py` against the scenarios of "Assignment", "Report outcomes" and "Revocation".
+- [x] 5.3 Implement the frontier of the current unit, derived from the log, the round count, the escalation at the fifth `fail`, and the interactive `unit resume` and `unit abandon` (design D10). Verify with `tests/test_transitions.py`:
   - every row of the D10 table, with an assignment at the frontier accepted, one back accepted and one past it refused, the refusal naming the allowed roles;
   - the scenarios of "Enforced transitions" and "Frontier of the current unit", including a `fail` followed by a direct runner assignment, a `blocked` archiver followed by the runner, and a return to the runner after a `pass`;
   - the scenarios of "Round limit" and "Operator resume and abandon", with a pseudo-terminal for the confirmations.
-- [ ] 5.4 Implement the Git handover checks (design D11) with `git -C <repo>`, recording HEAD at the assignment and in runner reports. Verify with `tests/test_git_checks.py` on temporary repositories against the scenarios of:
+- [x] 5.4 Implement the Git handover checks (design D11) with `git -C <repo>`, recording HEAD at the assignment and in runner reports. Verify with `tests/test_git_checks.py` on temporary repositories against the scenarios of:
   - "Planner handover state", "Runner handover state", "Verifier handover state";
   - "Archiver assignment state", "Archiver handover state";
   - "Units without repositories".
 
   The cases include a fast-forward merge and a deleted branch.
-- [ ] 5.5 Implement `log --unit` (requirement "Unit history"). Verify with `tests/test_cycle.py`: a unit with one failed round lists its steps in order with the recorded commits.
-- [ ] 5.6 Document units, the transition table, the round limit, deadlines, revocation, the Git checks and the operator commands in `README.md`. Verify with `tests/test_readme.py`.
+- [x] 5.5 Implement `log --unit` (requirement "Unit history"). Verify with `tests/test_cycle.py`: a unit with one failed round lists its steps in order with the recorded commits.
+- [x] 5.6 Document units, the transition table, the round limit, deadlines, revocation, the Git checks and the operator commands in `README.md`. Verify with `tests/test_readme.py`.
 
 ## 6. Role skills (`bbrelay-skills`)
 

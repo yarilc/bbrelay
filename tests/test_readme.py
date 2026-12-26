@@ -23,12 +23,13 @@ class ReadmeTest(BoardTestCase):
         self.help = {}
 
     def help_text(self, command=None):
-        if command not in self.help:
-            arguments = ("--help",) if command is None else (command, "--help")
-            result = self.run_cli(*arguments)
+        """The help of `bbrelay`, of a command, or of a command tuple like ("unit", "add")."""
+        words = () if command is None else (command,) if isinstance(command, str) else command
+        if words not in self.help:
+            result = self.run_cli(*(words + ("--help",)))
             self.assertExit(result, 0)
-            self.help[command] = result.stdout
-        return self.help[command]
+            self.help[words] = result.stdout
+        return self.help[words]
 
     def documented_command_lines(self):
         pieces = list(CODE_SPAN.findall(FENCE.sub("", self.readme)))
@@ -44,20 +45,33 @@ class ReadmeTest(BoardTestCase):
         for line in lines:
             words = line.split()
             command = words[1] if not words[1].startswith("-") else None
+            target = command
             if command is not None:
                 self.assertRegex(top, r"(?m)^\s+%s\s" % re.escape(command),
                                  "README command %r is not in bbrelay --help" % line)
                 commands.add(command)
+            if command == "unit" and len(words) > 2 and not words[2].startswith("-"):
+                self.assertRegex(self.help_text("unit"), r"(?m)^\s+%s\s" % re.escape(words[2]),
+                                 "README command %r is not in bbrelay unit --help" % line)
+                target = ("unit", words[2])
             for option in OPTION.findall(line):
-                self.assertIn(option, self.help_text(command),
+                self.assertIn(option, self.help_text(target),
                               "option %s of %r is not in its help" % (option, line))
-        self.assertGreaterEqual(commands, {"init", "join", "leave", "release", "status", "wait"})
+        self.assertGreaterEqual(commands, {"init", "join", "leave", "release", "status", "wait",
+                                           "unit", "assign", "report", "revoke", "log"})
 
     def test_every_command_in_the_help_is_documented(self):
         listed = re.findall(r"(?m)^    ([a-z]+)\s{2,}\S", self.help_text())
-        documented = {line.split()[1] for line in self.documented_command_lines()}
+        lines = self.documented_command_lines()
+        documented = {line.split()[1] for line in lines}
         for command in listed:
             self.assertIn(command, documented, "bbrelay %s is not in the README" % command)
+        unit_commands = re.findall(r"(?m)^    ([a-z]+)\s{2,}\S", self.help_text("unit"))
+        self.assertEqual(sorted(unit_commands), ["abandon", "add", "resume"])
+        documented = {line.split()[2] for line in lines
+                      if line.split()[1] == "unit" and len(line.split()) > 2}
+        for command in unit_commands:
+            self.assertIn(command, documented, "bbrelay unit %s is not in the README" % command)
 
     def test_exit_codes_match_the_cli(self):
         documented = EXIT_ROW.findall(self.readme)

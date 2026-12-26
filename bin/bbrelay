@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import select
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -492,15 +493,39 @@ def publish(board, fields, body="", check=None):
             pass
 
 
-def message_fields(kind, sender, **extra):
-    fields = [("kind", kind), ("from", sender), ("time", iso(now())), ("cli", VERSION)]
+def message_fields(kind, sender, moment=None, **extra):
+    fields = [("kind", kind), ("from", sender), ("time", iso(now() if moment is None else moment)),
+              ("cli", VERSION)]
     for key, value in extra.items():
         if value is not None:
             fields.append((key.replace("_", "-"), value))
     return fields
 
 
+def encode_commits(commits):
+    """A header value for {repository: commit}: compact JSON on one line."""
+    return json.dumps(commits, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def decode_commits(value):
+    try:
+        data = json.loads(value or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(key): item for key, item in data.items() if item is None or isinstance(item, str)}
+
+
 # Board state ---------------------------------------------------------------
+
+# The outcomes each worker may report (requirement "Report outcomes").
+OUTCOMES = {
+    "planner": ("done", "blocked"),
+    "runner": ("done", "blocked"),
+    "verifier": ("pass", "fail", "blocked"),
+    "archiver": ("done", "blocked"),
+}
 
 
 class Unit:
@@ -512,6 +537,19 @@ class Unit:
         self.failures = 0
         self.resumes = 0
         self.last_close = None
+        self.planned = spec.get("planned") is True
+        repos = spec.get("repos")
+        self.repos = [item for item in repos if isinstance(item, str)] if isinstance(repos, list) else []
+        base = spec.get("base")
+        self.base = base if isinstance(base, str) and base else "main"
+        # The frontier is an index into WORKERS: the furthest role the
+        # coordinator may assign (design D10).
+        self.frontier = 1 if self.planned else 0
+        self.frontier_event = ("its queuing with --planned" if self.planned
+                               else "its queuing without --planned")
+        self.runner_commits = {}
+        self.verified = None
+        self.history = []
 
     @property
     def round_limit(self):
@@ -520,6 +558,10 @@ class Unit:
     @property
     def escalated(self):
         return self.status == "open" and self.failures >= self.round_limit
+
+    @property
+    def allowed(self):
+        return WORKERS[:self.frontier + 1]
 
 
 class State:
@@ -563,14 +605,41 @@ def read_units(board, state):
         except (OSError, ValueError, KeyError, TypeError):
             state.foreign.append(("units/" + name, "not a unit description"))
             continue
+        if unit_name in state.unit_by_name:
+            state.foreign.append(("units/" + name, "a second unit named %s" % unit_name))
+            continue
         unit = Unit(int(match.group(1)), unit_name, spec)
         state.units.append(unit)
-        state.unit_by_name.setdefault(unit_name, unit)
+        state.unit_by_name[unit_name] = unit
     state.units.sort(key=lambda unit: unit.number)
 
 
+def close_report(unit, message):
+    """Move the frontier of `unit` after an accepted report (design D10)."""
+    role, outcome = message.sender, message.get("outcome")
+    unit.last_close = message
+    event = "the %s's %s report" % (role, outcome)
+    if outcome == "blocked":
+        return
+    if role == "planner" and outcome == "done":
+        unit.frontier, unit.frontier_event = 1, event
+    elif role == "runner" and outcome == "done":
+        unit.frontier, unit.frontier_event = 2, event
+        unit.runner_commits = decode_commits(message.get("commits"))
+        unit.verified = None
+    elif role == "verifier" and outcome == "pass":
+        unit.frontier, unit.frontier_event = 3, event
+        unit.verified = dict(unit.runner_commits)
+    elif role == "verifier" and outcome == "fail":
+        unit.frontier, unit.frontier_event = 1, event
+        unit.failures += 1
+        unit.verified = None
+    elif role == "archiver" and outcome == "done":
+        unit.status = "archived"
+
+
 def derive(board, current=None):
-    """Replay the log into the board state (design D4)."""
+    """Replay the log into the board state (design D4 and D10)."""
     if current is None:
         current = snapshot(board)
     state = State()
@@ -580,6 +649,10 @@ def derive(board, current=None):
     for message in current.messages:
         kind = message.kind
         unit = state.unit_by_name.get(message.get("unit", ""))
+        if kind == "report" and state.open is not None:
+            unit = state.unit_by_name.get(state.open.get("unit", ""))
+        if unit is not None and kind in ("assign", "report", "revoke", "resume", "abandon"):
+            unit.history.append(message)
         if kind == "assign":
             if (state.open is not None or message.sender != "coordinator"
                     or message.get("to") not in WORKERS):
@@ -587,19 +660,18 @@ def derive(board, current=None):
                 continue
             state.open = message
             state.turn_message = message
+            if unit is not None and unit.status == "open":
+                unit.frontier = WORKERS.index(message.get("to"))
+                unit.frontier_event = "the %s's assignment" % message.get("to")
         elif kind == "report":
             opened = state.open
             if (opened is None or message.sender != opened.get("to")
-                    or message.get("assignment", opened.label) != opened.label):
+                    or message.get("assignment", opened.label) != opened.label
+                    or message.get("outcome") not in OUTCOMES.get(message.sender, ())):
                 state.ignored.append((message, "report from a worker without the turn"))
                 continue
-            unit = state.unit_by_name.get(opened.get("unit", ""))
             if unit is not None:
-                unit.last_close = message
-                if message.sender == "verifier" and message.get("outcome") == "fail":
-                    unit.failures += 1
-                if message.sender == "archiver" and message.get("outcome") == "done":
-                    unit.status = "archived"
+                close_report(unit, message)
             state.open = None
             state.turn_message = message
         elif kind == "revoke":
@@ -612,11 +684,13 @@ def derive(board, current=None):
                 unit.last_close = message
             state.open = None
             state.turn_message = message
-        elif kind == "resume":
-            if unit is not None:
+        elif kind in ("resume", "abandon"):
+            if message.sender != OPERATOR or unit is None or unit.status != "open":
+                state.ignored.append((message, "%s without an open unit" % kind))
+                continue
+            if kind == "resume":
                 unit.resumes += 1
-        elif kind == "abandon":
-            if unit is not None:
+            else:
                 unit.status = "abandoned"
                 if state.open is not None and state.open.get("unit") == unit.name:
                     state.open = None
@@ -663,6 +737,14 @@ def unit_stage(state, unit):
     if last.kind == "revoke":
         return "%s revoked" % last.get("to")
     return "%s %s" % (last.sender, last.get("outcome", "?"))
+
+
+def short(commit):
+    return commit[:12] if commit else "none"
+
+
+def describe_commits(commits):
+    return ", ".join("%s %s" % (name, short(commit)) for name, commit in sorted(commits.items()))
 
 
 # Registrations -------------------------------------------------------------
@@ -765,7 +847,7 @@ def harness_timeout(identifier):
 
 
 def wait_command(identifier, role, token):
-    return "bbrelay wait --timeout %d --as %s:%s" % (HARNESSES[identifier]["timeout"], role, token)
+    return "bbrelay wait --timeout %d --as %s:%s" % (harness_timeout(identifier), role, token)
 
 
 def wait_instruction(identifier, role, token):
@@ -802,6 +884,197 @@ def remove_registration(board, role):
             path.unlink()
         except FileNotFoundError:
             pass
+
+
+# Git handover checks (design D11) ------------------------------------------
+
+GIT_TIMEOUT = 120
+SHOWN_PATHS = 10
+
+
+def git(path, *arguments):
+    """Run `git -C <path>` without the caller's GIT_* variables."""
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    environment.update(LC_ALL="C", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    try:
+        return subprocess.run(["git", "-C", str(path)] + list(arguments), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment,
+                              timeout=GIT_TIMEOUT)
+    except FileNotFoundError:
+        raise Refusal("git is not installed, and bbrelay needs it to check the repository %s"
+                      % path)
+    except subprocess.TimeoutExpired:
+        raise Refusal("git did not answer within %d s in %s" % (GIT_TIMEOUT, path))
+
+
+class Repository:
+    def __init__(self, board, name):
+        self.name = name
+        self.path = board.root / name
+
+    def run(self, *arguments, check=True):
+        result = git(self.path, *arguments)
+        if check and result.returncode != 0:
+            lines = result.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Refusal("git failed in repository %s: %s"
+                          % (self.name, lines[-1] if lines else "exit code %d" % result.returncode))
+        return result
+
+    def optional(self, *arguments):
+        result = self.run(*arguments, check=False)
+        text = result.stdout.decode("utf-8", "surrogateescape").strip()
+        return text if result.returncode == 0 and text else None
+
+    def head(self):
+        return self.optional("rev-parse", "--verify", "-q", "HEAD^{commit}")
+
+    def branch_commit(self, branch):
+        return self.optional("rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch)
+
+    def current_branch(self):
+        return self.optional("symbolic-ref", "-q", "--short", "HEAD")
+
+    def changes(self):
+        """Every changed, staged or untracked path, as `git status` lists them."""
+        data = self.run("status", "--porcelain=v1", "-z", "--untracked-files=all").stdout
+        entries = data.split(b"\0")
+        paths = []
+        index = 0
+        while index < len(entries):
+            entry = entries[index]
+            index += 1
+            if not entry:
+                continue
+            code, path = entry[:2], entry[3:]
+            paths.append(path.decode("utf-8", "surrogateescape"))
+            if b"R" in code or b"C" in code:
+                if index < len(entries):
+                    paths.append(entries[index].decode("utf-8", "surrogateescape"))
+                    index += 1
+        return paths
+
+    def parent_count(self, commit):
+        text = self.run("rev-list", "--parents", "-n", "1", commit, "--").stdout.decode().split()
+        return len(text) - 1
+
+    def is_ancestor(self, ancestor, commit):
+        result = self.run("merge-base", "--is-ancestor", ancestor, commit, check=False)
+        if result.returncode not in (0, 1):
+            raise Refusal("git could not compare %s and %s in repository %s"
+                          % (short(ancestor), short(commit), self.name))
+        return result.returncode == 0
+
+
+def list_paths(paths):
+    shown = ", ".join(paths[:SHOWN_PATHS])
+    if len(paths) > SHOWN_PATHS:
+        shown += " and %d more" % (len(paths) - SHOWN_PATHS)
+    return shown
+
+
+def unclean(repository):
+    changes = repository.changes()
+    if changes:
+        return ["%s: the working tree is not clean: %s" % (repository.name, list_paths(changes))]
+    return []
+
+
+def planner_violations(board, unit, assignment):
+    recorded = decode_commits(assignment.get("heads"))
+    prefix = "openspec/changes/%s/" % unit.name
+    violations = []
+    for name in unit.repos:
+        repository = Repository(board, name)
+        head = repository.head()
+        if head != recorded.get(name):
+            violations.append("%s: HEAD moved since the assignment, from %s to %s; the planner "
+                              "never commits" % (name, short(recorded.get(name)), short(head)))
+        outside = [path for path in repository.changes() if not path.startswith(prefix)]
+        if outside:
+            violations.append("%s: changes outside %s: %s" % (name, prefix, list_paths(outside)))
+    return violations, None
+
+
+def runner_violations(board, unit):
+    violations = []
+    commits = {}
+    for name in unit.repos:
+        repository = Repository(board, name)
+        branch = repository.current_branch()
+        if branch is None:
+            violations.append("%s: HEAD is detached, not on branch %s" % (name, unit.name))
+        elif branch != unit.name:
+            violations.append("%s: on branch %s, not %s" % (name, branch, unit.name))
+        violations.extend(unclean(repository))
+        commits[name] = repository.head()
+    return violations, commits
+
+
+def verifier_violations(board, unit):
+    violations = []
+    for name in unit.repos:
+        repository = Repository(board, name)
+        head = repository.head()
+        expected = unit.runner_commits.get(name)
+        if head != expected:
+            violations.append("%s: HEAD is %s, not the runner's commit %s"
+                              % (name, short(head), short(expected)))
+        violations.extend(unclean(repository))
+    return violations, None
+
+
+def archiver_assignment_violations(board, unit):
+    verified = unit.verified or {}
+    violations = []
+    for name in unit.repos:
+        commit = Repository(board, name).branch_commit(unit.name)
+        if commit is None:
+            violations.append("%s: branch %s is missing" % (name, unit.name))
+        elif commit != verified.get(name):
+            violations.append("%s: branch %s is at %s, not at the verified commit %s"
+                              % (name, unit.name, short(commit), short(verified.get(name))))
+    return violations
+
+
+def archiver_violations(board, unit):
+    verified = unit.verified or {}
+    violations = []
+    for name in unit.repos:
+        repository = Repository(board, name)
+        base = repository.branch_commit(unit.base)
+        if base is None:
+            violations.append("%s: branch %s is missing" % (name, unit.base))
+        else:
+            if repository.parent_count(base) < 2:
+                violations.append("%s: HEAD of %s, %s, is not a merge commit; merge with "
+                                  "--no-ff" % (name, unit.base, short(base)))
+            commit = verified.get(name)
+            if not commit or not repository.is_ancestor(commit, base):
+                violations.append("%s: the verified commit %s is not an ancestor of %s"
+                                  % (name, short(commit), unit.base))
+        violations.extend(unclean(repository))
+        if repository.branch_commit(unit.name) is None:
+            violations.append("%s: branch %s no longer exists; keep it after the merge"
+                              % (name, unit.name))
+    return violations, None
+
+
+def handover_violations(board, unit, role, outcome, assignment):
+    """The violations of a report on a unit with repositories, and its commits."""
+    if outcome == "blocked" or not unit.repos:
+        return [], None
+    if role == "planner":
+        return planner_violations(board, unit, assignment)
+    if role == "runner":
+        return runner_violations(board, unit)
+    if role == "verifier":
+        return verifier_violations(board, unit)
+    return archiver_violations(board, unit)
+
+
+def refuse_violations(what, violations, hint):
+    raise Refusal("%s was refused, and nothing was written:\n%s\n%s"
+                  % (what, "\n".join("  - " + item for item in violations), hint))
 
 
 # Commands ------------------------------------------------------------------
@@ -928,6 +1201,13 @@ def command_status(arguments):
         flag = ", escalated" if current.escalated else ""
         print("Current unit: %s (stage: %s, rounds used: %d of %d%s)" % (
             current.name, unit_stage(state, current), current.failures, current.round_limit, flag))
+        if current.runner_commits:
+            print("Runner commits: %s" % describe_commits(current.runner_commits))
+        if current.escalated:
+            print("Escalated: the operator runs `bbrelay unit resume %s` or "
+                  "`bbrelay unit abandon %s`" % (current.name, current.name))
+        elif state.open is None:
+            print("Next assignment: %s" % ", ".join(current.allowed))
     deadline = state.deadline()
     if deadline is not None:
         if deadline > moment:
@@ -944,6 +1224,328 @@ def command_status(arguments):
             print("  %s: %s" % (name, reason))
         for message, reason in state.ignored:
             print("  log/%s: ignored, %s" % (message.name, reason))
+    return EXIT_OK
+
+
+UNIT_PATTERN = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
+BRANCH_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
+DURATION = re.compile(r"(?:([0-9]+)d)?(?:([0-9]+)h)?(?:([0-9]+)m)?(?:([0-9]+)s)?\Z")
+
+
+def read_text(path, what):
+    """Read a brief or a report: a file path, or `-` for standard input."""
+    if path == "-":
+        return sys.stdin.read()
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise Refusal("the %s file %s does not exist" % (what, path))
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refusal("cannot read the %s file %s: %s" % (what, path, error))
+
+
+def parse_duration(value):
+    match = DURATION.match(value)
+    if not value or not match:
+        raise Refusal("--deadline takes a duration such as 45m, 2h or 1h30m, not %r" % value)
+    days, hours, minutes, seconds = (int(item or 0) for item in match.groups())
+    total = ((days * 24 + hours) * 60 + minutes) * 60 + seconds
+    if total <= 0:
+        raise Refusal("--deadline must be longer than zero")
+    return total
+
+
+def coordinator_session(board, value, action):
+    role, registration = session(board, value)
+    if role != "coordinator":
+        raise Refusal("only the coordinator %s; this session is the %s. Nothing was written."
+                      % (action, role))
+    return role, registration
+
+
+def normalize_repos(value):
+    if not value:
+        return []
+    names = []
+    for item in value.split(","):
+        item = item.strip()
+        if not item:
+            raise Refusal("--repos has an empty entry: %r" % value)
+        if os.path.isabs(item):
+            raise Refusal("--repos takes paths relative to the workspace root, not %s" % item)
+        normalized = os.path.normpath(item).replace(os.sep, "/")
+        if normalized == ".." or normalized.startswith("../"):
+            raise Refusal("--repos names %s, which is outside the workspace root" % item)
+        if normalized in names:
+            raise Refusal("--repos names %s twice" % normalized)
+        names.append(normalized)
+    return names
+
+
+def verify_repository(board, name):
+    path = board.root / name
+    if not path.is_dir():
+        raise Refusal("--repos names %s, which is not a Git working tree: there is no such "
+                      "folder below %s" % (name, board.root))
+    result = git(path, "rev-parse", "--show-toplevel")
+    if result.returncode != 0:
+        lines = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise Refusal("--repos names %s, which is not a Git working tree%s"
+                      % (name, " (git: %s)" % lines[-1] if lines else ""))
+    top = Path(result.stdout.decode("utf-8", "surrogateescape").strip())
+    if top.resolve() != path.resolve():
+        raise Refusal("--repos names %s, which is inside the Git working tree %s: name the "
+                      "working tree's top folder" % (name, top))
+
+
+def publish_unit(board, spec):
+    data = (json.dumps(spec, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    temporary = write_temporary(board, data)
+    try:
+        for _ in range(PUBLISH_ATTEMPTS):
+            state = State()
+            read_units(board, state)
+            if spec["name"] in state.unit_by_name:
+                raise Refusal("a unit named %s is already on the board; unit names are unique. "
+                              "Nothing was written." % spec["name"])
+            numbers = [int(match.group(1)) for match in
+                       (UNIT_NAME.match(name) for name in os.listdir(str(board.units))) if match]
+            number = max(numbers, default=0) + 1
+            if link_new(temporary, board.units / ("%04d.json" % number)):
+                return number
+        raise RuntimeError("could not queue a unit after %d attempts" % PUBLISH_ATTEMPTS)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def command_unit_add(arguments):
+    board = find_board()
+    coordinator_session(board, arguments.session, "queues units")
+    name = arguments.name
+    if not UNIT_PATTERN.match(name):
+        raise Refusal("unit names are kebab-case, such as add-foo, and %r is not; the name is "
+                      "also the runner's branch and the OpenSpec change. Nothing was written."
+                      % name)
+    if not BRANCH_PATTERN.match(arguments.base) or ".." in arguments.base:
+        raise Refusal("--base names a branch, such as main, and %r is not one" % arguments.base)
+    repos = normalize_repos(arguments.repos)
+    brief = read_text(arguments.file, "brief")
+    for repo in repos:
+        verify_repository(board, repo)
+    spec = {"name": name, "repos": repos, "base": arguments.base,
+            "planned": bool(arguments.planned), "added": iso(now()), "brief": brief}
+    publish_unit(board, spec)
+    current = derive(board).current
+    where = "the current unit" if current is not None and current.name == name else "queued"
+    print("Queued unit %s (%s): repositories %s, base %s, %s." % (
+        name, where, ", ".join(repos) if repos else "none", arguments.base,
+        "planned" if arguments.planned else "to be planned"))
+    return EXIT_OK
+
+
+def check_assignment(state, caller, target, expected_unit=None):
+    if caller != "coordinator":
+        raise Refusal("only the coordinator assigns work; this session is the %s. Nothing was "
+                      "written." % caller)
+    if target not in WORKERS:
+        raise Refusal("unknown role %r: the coordinator assigns one of %s"
+                      % (target, ", ".join(WORKERS)))
+    if state.open is not None:
+        raise Refusal("the %s holds the turn, with assignment %s on %s. Wait for its report, "
+                      "or close it with `bbrelay revoke`. Nothing was written."
+                      % (state.holder, state.open.label, state.open.get("unit", "no unit")))
+    unit = state.current
+    if unit is None:
+        raise Refusal("no unit is queued. Queue one with `bbrelay unit add`.")
+    if expected_unit is not None and unit.name != expected_unit:
+        raise Refusal("the current unit changed to %s; nothing was written" % unit.name)
+    if unit.escalated:
+        raise Refusal("unit %s is escalated after %d failed verifications. The operator runs "
+                      "`bbrelay unit resume %s` at a terminal to grant %d more rounds, or "
+                      "`bbrelay unit abandon %s`. Nothing was written."
+                      % (unit.name, unit.failures, unit.name, ROUNDS_PER_GRANT, unit.name))
+    if target not in unit.allowed:
+        raise Refusal("the %s cannot be assigned on %s now: the furthest role is the %s, after "
+                      "%s. Allowed: %s. Nothing was written."
+                      % (target, unit.name, WORKERS[unit.frontier], unit.frontier_event,
+                         ", ".join(unit.allowed)))
+    return unit
+
+
+def command_assign(arguments):
+    board = find_board()
+    role, registration = session(board, arguments.session)
+    token = parse_session(arguments.session)[1]
+    target = arguments.role
+    state = derive(board)
+    unit = check_assignment(state, role, target)
+    duration = parse_duration(arguments.deadline) if arguments.deadline is not None else None
+    brief = read_text(arguments.file, "brief")
+    if target == "archiver" and unit.repos:
+        violations = archiver_assignment_violations(board, unit)
+        if violations:
+            allowed = [item for item in unit.allowed if item != "archiver"]
+            refuse_violations(
+                "The archiver's assignment on %s" % unit.name, violations,
+                "The verified commit is no longer the branch's HEAD. Allowed: %s; assign the "
+                "verifier to check the new commit." % ", ".join(allowed))
+    heads = {name: Repository(board, name).head() for name in unit.repos}
+    moment = now()
+    fields = message_fields(
+        "assign", "coordinator", moment=moment, to=target, unit=unit.name,
+        deadline=iso(moment + duration) if duration else None,
+        heads=encode_commits(heads) if unit.repos else None)
+    number = publish(board, fields, brief,
+                     check=lambda fresh: check_assignment(fresh, role, target, unit.name))
+    print("Assigned the %s on %s as message %06d%s." % (
+        target, unit.name, number,
+        ", due at %s" % iso(moment + duration) if duration else ""))
+    print("Wait for the report: `%s`." % wait_command(registration.get("harness"), role, token))
+    return EXIT_OK
+
+
+def check_report(state, role, outcome, expected=None):
+    if role == "coordinator":
+        raise Refusal("the coordinator does not report: it assigns work with `bbrelay assign` "
+                      "and closes an assignment with `bbrelay revoke`")
+    opened = state.open
+    if opened is None or opened.get("to") != role:
+        raise Refusal("the %s holds the turn, not the %s. Nothing was written."
+                      % (state.holder, role))
+    if expected is not None and opened.label != expected:
+        raise Refusal("assignment %s is no longer open; nothing was written" % expected)
+    allowed = OUTCOMES[role]
+    if outcome not in allowed:
+        raise Refusal("the %s reports one of %s, not %r. You keep the turn; nothing was written."
+                      % (role, ", ".join(allowed), outcome))
+    return opened, state.unit_by_name.get(opened.get("unit", ""))
+
+
+def command_report(arguments):
+    board = find_board()
+    role, registration = session(board, arguments.session)
+    token = parse_session(arguments.session)[1]
+    outcome = arguments.outcome
+    assignment, unit = check_report(derive(board), role, outcome)
+    body = read_text(arguments.file, "report")
+    commits = None
+    if unit is not None:
+        violations, commits = handover_violations(board, unit, role, outcome, assignment)
+        if violations:
+            refuse_violations("The %s's %s report on %s" % (role, outcome, unit.name), violations,
+                              "You keep the turn. Fix these, then report again.")
+    fields = message_fields("report", role, outcome=outcome, unit=assignment.get("unit"),
+                            assignment=assignment.label,
+                            commits=encode_commits(commits) if commits else None)
+    number = publish(board, fields, body,
+                     check=lambda fresh: check_report(fresh, role, outcome, assignment.label))
+    print("Reported %s on %s as message %06d. The turn is back with the coordinator."
+          % (outcome, assignment.get("unit", "no unit"), number))
+    if commits:
+        print("Recorded commits: %s." % describe_commits(commits))
+    print("Wait for your next assignment: `%s`."
+          % wait_command(registration.get("harness"), role, token))
+    return EXIT_OK
+
+
+def command_revoke(arguments):
+    board = find_board()
+    coordinator_session(board, arguments.session, "revokes an assignment")
+    opened = derive(board).open
+    if opened is None:
+        raise Refusal("no assignment is open: the coordinator already holds the turn")
+    note = read_text(arguments.file, "note") if arguments.file else ""
+
+    def check(fresh):
+        if fresh.open is None or fresh.open.label != opened.label:
+            raise Refusal("assignment %s is no longer open; nothing was written" % opened.label)
+
+    number = publish(board, message_fields("revoke", "coordinator", to=opened.get("to"),
+                                           unit=opened.get("unit"), assignment=opened.label),
+                     note, check=check)
+    print("Revoked the %s's assignment %s on %s as message %06d. You hold the turn; a later "
+          "report for it is refused." % (opened.get("to"), opened.label,
+                                         opened.get("unit", "no unit"), number))
+    return EXIT_OK
+
+
+def operator_unit_event(arguments, kind):
+    board = find_board()
+    name = arguments.name
+    state = derive(board)
+    unit = state.unit_by_name.get(name)
+    if unit is None:
+        raise Refusal("no unit named %r is on the board" % name)
+    if unit.status != "open":
+        raise Refusal("unit %s is already %s" % (name, unit.status))
+    if kind == "resume" and not unit.escalated:
+        raise Refusal("unit %s is not escalated: it used %d of %d rounds"
+                      % (name, unit.failures, unit.round_limit))
+    if not interactive():
+        raise Refusal("`bbrelay unit %s` needs the operator at an interactive terminal; it "
+                      "cannot run from a harness tool call." % kind)
+    print("Unit %s: stage %s, %d failed verifications, %d rounds granted."
+          % (name, unit_stage(state, unit), unit.failures, unit.round_limit))
+    confirm(name, "`bbrelay unit %s`" % kind)
+
+    def check(fresh):
+        again = fresh.unit_by_name.get(name)
+        if again is None or again.status != "open" or (kind == "resume" and not again.escalated):
+            raise Refusal("unit %s changed meanwhile; nothing was written" % name)
+
+    publish(board, message_fields(kind, OPERATOR, unit=name), check=check)
+    if kind == "resume":
+        print("Resumed %s: up to %d failed verifications now." % (name, unit.round_limit
+                                                                  + ROUNDS_PER_GRANT))
+    else:
+        after = derive(board).current
+        print("Abandoned %s. Its branches are unchanged. %s" % (
+            name, "The current unit is now %s." % after.name if after else "No unit is queued."))
+    return EXIT_OK
+
+
+def command_unit_resume(arguments):
+    return operator_unit_event(arguments, "resume")
+
+
+def command_unit_abandon(arguments):
+    return operator_unit_event(arguments, "abandon")
+
+
+def command_log(arguments):
+    board = find_board()
+    state = derive(board)
+    unit = state.unit_by_name.get(arguments.unit)
+    if unit is None:
+        raise Refusal("no unit named %r is on the board" % arguments.unit)
+    print("Unit %s: %s; queued %s; repositories %s; base %s; %s." % (
+        unit.name, unit.status, unit.spec.get("added", "at an unknown time"),
+        ", ".join(unit.repos) if unit.repos else "none", unit.base,
+        "planned" if unit.planned else "to be planned"))
+    ignored = {message.number: reason for message, reason in state.ignored}
+    for message in unit.history:
+        kind = message.kind
+        if kind == "assign":
+            detail = "to the %s" % message.get("to")
+            if message.get("deadline"):
+                detail += ", due at %s" % message.get("deadline")
+        elif kind == "report":
+            detail = message.get("outcome", "?")
+            commits = decode_commits(message.get("commits"))
+            if commits:
+                detail += ", commits " + ", ".join(
+                    "%s %s" % (name, commit) for name, commit in sorted(commits.items()))
+        elif kind == "revoke":
+            detail = "the %s's assignment %s" % (message.get("to"), message.get("assignment"))
+        else:
+            detail = ""
+        if message.number in ignored:
+            detail += " (ignored: %s)" % ignored[message.number]
+        print("%s  %s  %-11s  %-7s  %s" % (message.label, message.get("time"), message.sender,
+                                          kind, detail.strip()))
     return EXIT_OK
 
 
@@ -1116,6 +1718,62 @@ def build_parser():
     sub.add_argument("--timeout", type=float, metavar="SECONDS",
                      help="give up after SECONDS with exit code 3 (default: the harness "
                           "profile's value)")
+
+    def add_session(sub):
+        sub.add_argument("--as", dest="session", metavar="ROLE:TOKEN", required=True,
+                         help="the role and the token that join printed")
+
+    unit = add("unit", None, "queue a unit (coordinator), or resume or abandon one "
+                                 "(operator)")
+    unit_commands = unit.add_subparsers(dest="unit_command", metavar="<unit command>")
+    unit_commands.required = True
+
+    def add_unit(name, function, summary):
+        sub = unit_commands.add_parser(name, help=summary, description=summary,
+                                       epilog=EXIT_CODES_HELP,
+                                       formatter_class=argparse.RawDescriptionHelpFormatter)
+        sub.set_defaults(function=function)
+        sub.add_argument("name", help="the unit name, in kebab-case")
+        return sub
+
+    sub = add_unit("add", command_unit_add, "coordinator: queue a unit of work")
+    add_session(sub)
+    sub.add_argument("--file", required=True, metavar="BRIEF",
+                     help="the unit's brief, a Markdown file, or - for standard input")
+    sub.add_argument("--repos", metavar="A,B",
+                     help="the unit's Git repositories, relative to the workspace root")
+    sub.add_argument("--base", default="main", metavar="BRANCH",
+                     help="the branch the archiver merges into (default: main)")
+    sub.add_argument("--planned", action="store_true",
+                     help="the unit needs no plan, so the runner may be assigned first")
+    add_unit("resume", command_unit_resume,
+             "operator only: grant an escalated unit five more rounds, at a terminal")
+    add_unit("abandon", command_unit_abandon,
+             "operator only: close a unit without archiving it, at a terminal")
+
+    sub = add("assign", command_assign, "coordinator: give the turn to a worker on the "
+                                        "current unit")
+    sub.add_argument("role", help="one of: " + ", ".join(WORKERS))
+    add_session(sub)
+    sub.add_argument("--file", required=True, metavar="BRIEF",
+                     help="the assignment's brief, a Markdown file, or - for standard input")
+    sub.add_argument("--deadline", metavar="DURATION",
+                     help="when the report is due, such as 90m or 1h30m")
+
+    sub = add("report", command_report, "worker: close the turn with an outcome")
+    sub.add_argument("outcome", help="done or blocked; the verifier reports pass, fail or "
+                                     "blocked")
+    add_session(sub)
+    sub.add_argument("--file", required=True, metavar="REPORT",
+                     help="the report, a Markdown file, or - for standard input")
+
+    sub = add("revoke", command_revoke, "coordinator: close the open assignment")
+    add_session(sub)
+    sub.add_argument("--file", metavar="NOTE",
+                     help="an optional note, a Markdown file, or - for standard input")
+
+    sub = add("log", command_log, "print the history of a unit")
+    sub.add_argument("--unit", required=True, metavar="NAME", help="the unit name")
     return parser
 
 

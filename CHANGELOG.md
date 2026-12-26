@@ -24,3 +24,8 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and Rovo Dev CLI. `join` identifies the session's harness and prints its
   wait instruction, and the README lists each harness's skill folder, skill
   invocation, wait strategy, `--timeout` and extra setup.
+- Units and the enforced cycle: `unit add`, `assign` with `--deadline`,
+  `report`, `revoke`, `log --unit`, and the operator's `unit resume` and
+  `unit abandon`. The CLI derives each unit's frontier from the log,
+  escalates a unit at its fifth failed verification, and checks the Git
+  state of the unit's repositories at each handover.

@@ -138,6 +138,106 @@ always safe. It wakes the model only when there is something to do:
 - When the session's registration is released while it waits, `wait`
   refuses with exit code 2.
 
+### `bbrelay unit add <name> --file <brief> --as coordinator:<token>`
+
+Queues a unit of work, with its brief, for the coordinator. Options:
+- `--repos a,b`: the unit's Git repositories, as paths relative to the
+  workspace root. Each must be the top folder of a Git working tree.
+- `--base <branch>`: the branch the archiver merges into; `main` by default.
+- `--planned`: the unit needs no plan, so the runner may be assigned first.
+
+The name is kebab-case, such as `add-foo`, and unique on the board. It is
+also the runner's branch and the OpenSpec change. Every `--file` option of
+bbrelay takes a Markdown file, or `-` for standard input.
+
+### `bbrelay assign <role> --file <brief> --as coordinator:<token> [--deadline <duration>]`
+
+Gives the turn to a worker on the current unit. It needs the turn, and the
+role must be allowed by the cycle (see "The cycle" below). `--deadline`
+takes a duration such as `90m` or `1h30m`. When it passes without a report,
+the coordinator's `wait` exits with code 4.
+
+### `bbrelay report <outcome> --file <report> --as <role>:<token>`
+
+Closes the worker's turn and gives it back to the coordinator. The planner,
+the runner and the archiver report `done` or `blocked`. The verifier
+reports `pass`, `fail` or `blocked`. A `blocked` report carries a question
+or a problem for the coordinator, and is not checked against Git.
+
+### `bbrelay revoke --as coordinator:<token> [--file <note>]`
+
+Closes the open assignment, for example after its deadline, and gives the
+turn back to the coordinator. A later report for that assignment is
+refused.
+
+### `bbrelay log --unit <name>`
+
+Prints every message of a unit in order: its number, time, sender, kind,
+outcome and the commits that each runner report recorded.
+
+### `bbrelay unit resume <name>` and `bbrelay unit abandon <name>`
+
+For the operator, at an interactive terminal, with the unit name typed
+back:
+- `unit resume` grants an escalated unit five more rounds;
+- `unit abandon` closes an open unit without archiving it. Its branches stay
+  as they are, and the next unit becomes current.
+
+## The cycle
+
+The coordinator takes one unit at a time through the planner, the runner,
+the verifier and the archiver. Only the first open unit in the queue is
+current. The next one becomes current when the current unit is archived or
+abandoned.
+
+Every report and every revocation gives the turn back to the coordinator,
+which reads it and chooses the next assignment. bbrelay limits that choice
+in one way only: a unit never skips a step that has not passed. Each unit
+has a frontier, the furthest role the coordinator may assign. Any role from
+the planner up to the frontier is allowed, so the coordinator can always go
+back, and every later step must then be done again.
+
+| Event on the current unit | Furthest role allowed after it |
+| --- | --- |
+| queued without `--planned` | planner |
+| queued with `--planned` | runner |
+| any assignment | the assigned role |
+| planner `done` | runner |
+| runner `done` | verifier |
+| verifier `pass` | archiver |
+| verifier `fail` | runner |
+| `blocked` report, or revocation | unchanged |
+| archiver `done` | none: the unit is archived |
+
+`status` shows the allowed roles when the coordinator holds the turn. A
+refused assignment names them.
+
+- **Round limit:** each verifier `fail` is one round. After the fifth, the
+  unit is escalated, and `assign` refuses until the operator runs
+  `bbrelay unit resume <name>` or `bbrelay unit abandon <name>`.
+- **Deadlines and revocation:** an assignment with `--deadline` wakes the
+  coordinator's `wait` with exit code 4 when it expires. The coordinator
+  then revokes the assignment or keeps waiting.
+
+### Git checks
+
+For a unit with repositories, bbrelay runs `git -C <repository>` in each one
+when it accepts a report or an archiver assignment. It refuses with the
+list of what is wrong, and the worker keeps the turn:
+
+| Event | Required state in every repository |
+| --- | --- |
+| planner `done` | HEAD unchanged since the assignment; changes only below `openspec/changes/<unit>/` |
+| runner `done` | on branch `<unit>`; the working tree clean, untracked files included. The report records HEAD |
+| verifier `pass` or `fail` | HEAD equal to the runner's recorded commit; the working tree clean |
+| archiver assigned | the verified commit still HEAD of branch `<unit>` |
+| archiver `done` | HEAD of the base branch a merge commit with the verified commit as an ancestor; the working tree clean; branch `<unit>` still present |
+
+The planner never commits: in a fix round it edits the change on the
+branch, and the runner commits that edit before its fixes. bbrelay checks
+no push, since it has no network. A unit without repositories gets no Git
+check, only the cycle.
+
 ## Harnesses
 
 bbrelay knows the six agent harnesses that the Hull sandboxes ship. `join`

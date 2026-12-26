@@ -4,11 +4,14 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import pty
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -18,6 +21,8 @@ HARNESS_VARIABLES = (
     "AI_AGENT", "CLAUDECODE", "CODEX_THREAD_ID", "OPENCODE", "PI_CODING_AGENT",
     "ANTIGRAVITY_AGENT", "ROVODEV_CLI",
 )
+GIT = shutil.which("git")
+NEEDS_GIT = unittest.skipUnless(GIT, "git is not installed on this host")
 
 
 def load_cli():
@@ -64,6 +69,7 @@ class BoardTestCase(unittest.TestCase):
         self.board = bbrelay.Board(self.root)
 
     def run_cli(self, *arguments, cwd=None, environment=None, stdin=None, timeout=60):
+        """Run the CLI; `stdin` is text for its standard input, or None for none."""
         return subprocess.run(
             [sys.executable, "-I", str(BIN)] + [str(item) for item in arguments],
             cwd=str(cwd or self.root), env=environment or clean_environment(),
@@ -111,3 +117,104 @@ class BoardTestCase(unittest.TestCase):
             if path.is_file():
                 result[str(path.relative_to(self.board.dir))] = path.read_bytes()
         return result
+
+
+def git_environment():
+    """A Git environment for the tests' own commits, without the user's config."""
+    return clean_environment(
+        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+        GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
+
+
+def git(path, *arguments):
+    result = subprocess.run(["git", "-C", str(path)] + list(arguments), env=git_environment(),
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError("git %s failed: %s" % (" ".join(arguments), result.stderr))
+    return result.stdout.strip()
+
+
+def make_repository(path):
+    """A Git repository on `main` with one commit."""
+    path.mkdir(parents=True)
+    git(path, "init", "-q", "-b", "main")
+    (path / "README.md").write_text("Example repository.\n", encoding="utf-8")
+    git(path, "add", "README.md")
+    git(path, "commit", "-q", "-m", "Initial commit")
+    return path
+
+
+def run_at_terminal(arguments, cwd, answer, timeout=30):
+    """Run the CLI in a pseudo-terminal, typing `answer` at its confirmation."""
+    pid, descriptor = pty.fork()
+    if pid == 0:
+        os.chdir(str(cwd))
+        os.execve(sys.executable, [sys.executable, "-I", str(BIN)] + list(arguments),
+                  clean_environment())
+    output = b""
+    answered = False
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        ready, _, _ = select.select([descriptor], [], [], 0.5)
+        if not ready:
+            continue
+        try:
+            chunk = os.read(descriptor, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        output += chunk
+        if not answered and b"to confirm:" in output:
+            os.write(descriptor, answer.encode() + b"\n")
+            answered = True
+    _, status = os.waitpid(pid, 0)
+    os.close(descriptor)
+    return os.WEXITSTATUS(status), output.decode("utf-8", "replace")
+
+
+class GroupTestCase(BoardTestCase):
+    """A board with all five roles joined, driven through the CLI."""
+
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+        self.tokens = {role: self.join(role) for role in bbrelay.ROLES}
+        self.files = 0
+
+    def text_file(self, text="Brief.\n"):
+        self.files += 1
+        path = self.temporary / ("file-%d.md" % self.files)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def as_role(self, role, *arguments, **options):
+        return self.run_cli(*(arguments + ("--as", "%s:%s" % (role, self.tokens[role]))),
+                            **options)
+
+    def unit_add(self, name, *extra):
+        result = self.as_role("coordinator", "unit", "add", name, "--file", self.text_file(),
+                              *extra)
+        self.assertExit(result, 0)
+        return result
+
+    def cli_assign(self, role, *extra, code=0):
+        result = self.as_role("coordinator", "assign", role, "--file", self.text_file(), *extra)
+        self.assertExit(result, code)
+        return result
+
+    def cli_report(self, role, outcome, text="Report.\n", code=0):
+        result = self.as_role(role, "report", outcome, "--file", self.text_file(text))
+        self.assertExit(result, code)
+        return result
+
+    def step(self, role, outcome):
+        self.cli_assign(role)
+        self.cli_report(role, outcome)
+
+    def state(self):
+        return bbrelay.derive(self.board)
+
+    def allowed(self):
+        return self.state().current.allowed

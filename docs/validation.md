@@ -5,6 +5,51 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 5: units and the enforced cycle (2026-12-26)
+
+- `tests/test_units.py` (task 5.1) covers "Unit queue" and "One unit in
+  progress": two queued units, names that are invalid or duplicate, and
+  repository paths that are missing, outside the workspace, repeated, not a
+  Git working tree or below the top of one.
+- `tests/test_cycle.py` (tasks 5.2 and 5.5) covers "Assignment", "Report
+  outcomes", "Revocation" and "Unit history", including a deadline of 90
+  minutes, a verifier reporting `done`, a `blocked` runner whose question
+  reaches the coordinator's `wait`, a late report after a revocation, and
+  the history of a unit with one failed round and its recorded commits.
+- `tests/test_transitions.py` (task 5.3) checks every row of the D10 table:
+  each role up to the frontier is accepted, and the role past it is refused
+  with the allowed roles named. It also covers "Enforced transitions",
+  "Frontier of the current unit", "Round limit" and "Operator resume and
+  abandon", with a pseudo-terminal for the confirmations.
+- `tests/test_git_checks.py` (task 5.4) covers the handover states of the
+  planner, the runner, the verifier and the archiver on temporary
+  repositories, with a fast-forward merge, a deleted branch, a merge that
+  lacks the verified commit, a detached HEAD, and a unit without
+  repositories run with no `git` on `PATH`.
+- `tests/test_readme.py` (task 5.6) now also checks the `unit` subcommands
+  and their options against their help.
+
+Same environment as the entries below, in four parts on the session's
+Python 3.11.2 with git 2.39.5. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units` | 48 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait`, `test_cycle` | 33 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks` | 42 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 143 tests, OK, 19 skipped |
+
+- **Python 3.9:** no local image has both Python 3.9 and git, so the 19
+  tests that need git ran only on Python 3.11.2. They are skipped on Python
+  3.9 with the reason "git is not installed on this host".
+- **First Python 3.9 run:** it failed one test. Without git, the refusal of
+  `unit add --repos notes` did not name the repository. The refusal now
+  names it. Part A and the Python 3.9 run were repeated after the fix, with
+  the results above; parts B, C and D ran before it.
+- **Latency:** the group adds no wake-up path, so the cross-container
+  latency of task 3.2 was not measured again.
+
 ### Group 4: harness profiles (2026-12-26)
 
 - `tests/test_harness.py` covers "Harness identification" and "Wait
