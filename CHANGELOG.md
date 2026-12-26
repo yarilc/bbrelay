@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Repository scaffolding: contributor guidelines, line ending rules and the
+  version file.
+- `bin/bbrelay`, a single-file CLI with the board core: `init`, board
+  discovery through `BBRELAY_ROOT` or the upward search, the board version
+  check (boards are transient and are never upgraded), message publication
+  with `link()`, `join` with session tokens and heartbeats, `leave`, the
+  operator's `release`, the single turn token and `status`.
+- `bbrelay wait`, which blocks on inotify with a 2-second scan fallback and
+  exits with `0` for a turn, `3` on an idle timeout and `4` on an expired
+  deadline.
+- The README with the overview, the board layout, the commands and the exit
+  codes.
+- Harness profiles for Claude Code, Codex CLI, OpenCode, Pi, Antigravity CLI
+  and Rovo Dev CLI. `join` identifies the session's harness and prints its
+  wait instruction, and the README lists each harness's skill folder, skill
+  invocation, wait strategy, `--timeout` and extra setup.
+- Units and the enforced cycle: `unit add`, `assign` with `--deadline`,
+  `report`, which names its assignment with `--assignment`, `revoke`,
+  `log --unit`, and the operator's `unit resume` and `unit abandon`. The
+  CLI derives each unit's frontier from the log,
+  escalates a unit at its fifth failed verification, and checks the Git
+  state of the unit's repositories at each handover.
+- The five role skills, with `agents/openai.yaml` for Codex. `init`
+  installs them as copies in `.agents/skills/`, `.claude/skills/` and
+  `.rovodev/skills/`, recognizing its own copies by released fingerprints.
+  `join` refuses outdated skills and missing OpenSpec skills, every `wait`
+  delivery ends with the role card, and `skills status` and `skills remove`
+  manage the copies.
+- `tools/pack.py`, which builds the reproducible release archive
+  `bbrelay-<version>.tar` and its `SHA256SUMS`, and the README sections on
+  installation, removal and releasing.
+- A simulation of a full group of five sessions as separate processes.

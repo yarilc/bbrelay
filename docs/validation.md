@@ -1,0 +1,484 @@
+# Validation record
+
+Each check that a change ran, with its result, or as unavailable with the
+reason. Newer entries come first within each change.
+
+## add-bbrelay
+
+### Archive (2026-12-26)
+
+The second verification with `openspec-verify-change` found no critical
+issue, three warnings and three suggestions, with 41/41 tasks complete
+after group 10. Group 10 corrected the texts of the verifier warning and of
+the three suggestions, and made the Windows half of "Two hosts, one
+archive" a follow-up after closure. The third warning, the harness and
+real-host scenarios, stays with the follow-ups after closure in `tasks.md`.
+
+The last full suite ran on `feb7de0`, as recorded for task 10.5. The archive
+changes no file that the CLI, `tools/pack.py` or the tests read, so the
+suite was not run again.
+
+The four delta specs add new capabilities with ADDED requirements only. The
+sync created one main spec for each, with the delta's Purpose and
+requirements unchanged; a diff of each main spec against its delta, below
+the title, showed no difference:
+
+| Main spec | Requirements | Scenarios |
+| --- | --- | --- |
+| `openspec/specs/bbrelay-board/spec.md` | 15 | 35 |
+| `openspec/specs/bbrelay-cycle/spec.md` | 16 | 33 |
+| `openspec/specs/bbrelay-release/spec.md` | 6 | 9 |
+| `openspec/specs/bbrelay-skills/spec.md` | 16 | 31 |
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --specs` | 4 items, passed |
+| `openspec validate --all --strict`, before the move | 5 items, passed |
+| `openspec validate --all --strict`, after the move | 4 items, passed |
+| `openspec list --json`, after the move | no active change |
+
+The change moved to `openspec/changes/archive/2026-12-26-add-bbrelay/`.
+
+### Group 10: text corrections from the second verification (2026-12-26)
+
+The second verification found texts narrower than the CLI, and probes on a
+temporary workspace confirmed each one. The operator chose, on 2026-12-26,
+to correct the texts and keep the behavior. `bin/bbrelay` is unchanged, and
+no role skill changed, so the fingerprint list is unchanged.
+
+- **Task 10.1.** "Verifier handover state" now checks only `pass` and
+  `fail`, as design D11 and the README's Git table already said; design D11
+  now states that a `blocked` report of any role gets no check. A probe:
+  with a modified tree, `pass` exited `2` and `blocked` exited `0`.
+  `tests/test_git_checks.py` refuses `pass` and `fail` on a modified tree,
+  and adds "Verifier blocked": the report is accepted, the coordinator
+  holds the turn, and the frontier stays at the verifier.
+- **Task 10.2.** "Board discovery" and "Board version compatibility" now
+  except `skills status` and `skills remove`, which "Skill status and
+  removal" lets work on the workspace root of a board of any version, as
+  design D12 and the README said. A probe: on a board recorded as 0.0.9,
+  `status` exited `2` and `skills status` exited `0`.
+  `tests/test_skill_install.py` adds "Status on a board from another
+  release", run from a subdirectory of the workspace root: the board is
+  unchanged.
+- **Task 10.3.** "Operator resume and abandon" and design D9 now let
+  `unit abandon` close a queued unit, which is how the operator drops it
+  from the queue; the README's `unit abandon` paragraph says when the next
+  unit becomes current. A probe: abandoning a queued unit exited `0`.
+  `tests/test_transitions.py` adds "Abandon a queued unit": the current
+  unit keeps its open assignment and its frontier, and the queue is empty.
+- **Task 10.4.** Design D16 now says that the group simulation covers the
+  cases of task 8.1, and that the unit tests cover every refusal of D10 and
+  D11. The Windows half of "Two hosts, one archive" (task 7.2) is now a
+  follow-up after closure.
+
+**Task 10.5.** Suite results, with `TMPDIR` on the workspace scratch mount:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 84 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK, none skipped |
+| C | `test_status`, `test_wait`, `test_cycle`, `test_group` | 43 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 66 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite, in the Rocky Linux 9 image as for task 8.2 | 213 tests, OK, 21 skipped |
+
+The host had Python 3.11.2 and git 2.39.5. The image has no git: its 21
+skipped tests are the 20 of group 9 and `test_verifier_blocked`, which need
+git. A write to `/` there failed with "Read-only file system".
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --all --strict` | 1 item, passed |
+| `git diff --check` over the working tree | no output, exit 0 |
+
+### Group 9: fixes from the verification (2026-12-26)
+
+The verification of the change found two texts that contradicted the
+implementation. The operator chose, on 2026-12-26, to correct the texts and
+keep the behavior.
+
+**Task 9.1.** After a deadline, `wait` returns `4` at once to the
+coordinator on every call, so the code-4 message, the README and the
+coordinator skill could not offer to wait again for the report. A probe
+before the fix: with a 1-second deadline expired, each `wait --timeout 30`
+of the coordinator exited `4` in about 0.05 s. The message now names
+`bbrelay revoke` and says that more time means assigning the step again
+with a new deadline. The README and the coordinator skill say the same
+(design D6, D10). The coordinator skill has 59 lines. Its fingerprint was
+rebuilt, since no release has shipped it yet.
+
+- `tests/test_wait.py` adds "Wait again after a deadline": two more `wait`
+  calls with `--timeout 60` each exit `4` at once. It also checks that a
+  late report closes the expired assignment, and that the message names
+  `bbrelay revoke`.
+- `tests/test_skills.py` checks the coordinator's deadline step and that
+  no text offers to keep waiting.
+
+**Task 9.2.** The scenario "CLI updated without skill changes" said that
+`join` succeeds without `init`, which "Board version compatibility" rules
+out. It now says that the `init` of the new board writes no role skill
+file (design D12, D15). The scenario "CLI updated with changed skills" is
+now "Outdated copy", since an update's board refusal comes before the skill
+check.
+
+- `tests/test_skill_install.py`: the earlier board is refused by the newer
+  CLI and removed. The newer `init` prints "0 files written, 30 already
+  current", and the 30 copies keep their inode, modification time and
+  bytes before `join` succeeds. The outdated copy is the text of an
+  earlier release, written after that board's `init`.
+
+**Task 9.3.** Suite results, with `TMPDIR` on the workspace scratch mount:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 84 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK, none skipped |
+| C | `test_status`, `test_wait`, `test_cycle`, `test_group` | 43 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite, in the Rocky Linux 9 image as for task 8.2 | 210 tests, OK, 20 skipped |
+
+The host had Python 3.11.2 and git 2.39.5. The image has no git, so its 20
+skipped tests are the ones that need git; a write to `/` there failed with
+"Read-only file system".
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --all --strict` | 1 item, passed |
+| `git diff --check` over the working tree | no output, exit 0 |
+
+### Group 8: integration and final run (2026-12-26)
+
+**Reports name their assignment.** Writing the simulation showed that a
+late report on a revoked assignment would close a later assignment to the
+same role. The operator chose, on 2026-12-26, that `report` requires
+`--assignment <number>` and refuses a number that is not the open
+assignment (design D10, "Report outcomes" and "Revocation"). The role card
+and the worker skills give the command with the number, and the role skill
+fingerprints were rebuilt, since no release has shipped them yet.
+
+- `tests/test_cycle.py` adds "Revoked worker assigned again": the stale
+  report exits with `2`, names both assignments and `bbrelay wait`, and the
+  runner keeps the turn. It also checks the accepted and refused forms of
+  the number.
+- `tests/test_wait.py` checks that the role card gives `--assignment` with
+  the delivered number, and `tests/test_skills.py` checks the worker skills'
+  report text.
+
+**Task 8.1.** `tests/test_group.py` starts five processes of
+`tests/group_session.py`, one per role, on a temporary workspace with two
+Git repositories, each as a different harness. A session uses the CLI's
+commands only: it runs the wait command that `join` printed, and reports
+with the command of its role card. The coordinator queues four units and
+takes each next step from the delivered report:
+
+| Unit | What it covers |
+| --- | --- |
+| `add-alpha` | a failed round with `problem: plan`, a plan update, a pass and an archive |
+| `fix-beta` | a `blocked` runner answered in the next assignment, then a failed round fixed by the runner without a plan update |
+| `tune-gamma` | a planned unit without a planner; the runner's first assignment passes its 1-second deadline, the coordinator revokes it, and the runner's late report is refused |
+| `drop-delta` | five failed rounds; the next assignment is refused, and the coordinator stops to tell the operator |
+
+The test checks every unit's `log --unit` sequence against the expected
+one, the `status` of the escalated unit, that every session left the
+board, the merge commits on each `main`, the archived plans and the merged
+code. It passed three times in a row on the host, in about 11 s each.
+
+**Task 8.2.** The Rocky Linux 9 image ran the whole suite with
+`podman run --rm --interactive --network=none --read-only --pull=never`,
+the repository mounted read-only and `TMPDIR` on a scratch mount; a write
+to `/` failed with "Read-only file system". This session's Python ran the
+suite in four parts. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 83 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK, none skipped |
+| C | `test_status`, `test_wait`, `test_cycle`, `test_group` | 41 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 207 tests, OK, 20 skipped |
+
+The host had Python 3.11.2, git 2.39.5 and GNU tar 1.34. The image has no
+git, so its 20 skipped tests are the ones that need git, the group
+simulation among them: the simulation ran on the host only.
+
+**Task 8.3.** On the branch `add-bbrelay`, before the commit of this group:
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --all --strict` | 1 item, passed |
+| `git diff --check` over the branch since `main`, and over the working tree | no output, exit 0 |
+| `python3 -I ../hull-core/.github/scripts/privacy.py check --ref refs/heads/add-bbrelay` | unavailable: exit 2, "Expected exactly one public baseline" |
+
+The privacy check refuses every ref until the hull-core family change adds
+this repository's initial commit to the script's public baselines (design
+D17). It runs before the first push.
+
+Every task of groups 2 to 7 is named in an entry below with its checks, and
+this entry holds group 8 and the final run.
+
+### Group 7: release archive (2026-12-26)
+
+- `tests/test_pack.py` (task 7.1) covers "Release archive layout",
+  "Deterministic release archive" and "Version checks before packing". It
+  checks the entries, modes, owners and `mtime` through `tarfile`, the
+  `SHA256SUMS` line, and that GNU `tar -tvf` lists and extracts the archive
+  without a warning. Two checkouts give the same bytes: the second is
+  written in reverse order, with other modes and timestamps, and
+  `bin/bbrelay` at `0644`. The refusals of a version mismatch, a skill
+  without fingerprint and CRLF line endings write nothing.
+- `tests/test_skill_paths.py` now builds its extracted release with
+  `tools/pack.py`.
+- `tests/test_readme.py` (task 7.3) checks the installation and releasing
+  sections, and that every archive name, tag and folder in the README
+  matches `VERSION`.
+
+Same environment as the entries below, with GNU tar 1.34 on the host and
+in the Rocky Linux 9 image. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 83 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait`, `test_cycle` | 38 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 204 tests, OK, 19 skipped |
+
+The 19 skipped tests are the ones that need git, as in group 5.
+
+**Task 7.2, "Two hosts, one archive".** A fresh clone of commit `41d9af2`
+was packed three times, with the repository's own `tools/pack.py`:
+
+| Where | Python | SHA-256 of `bbrelay-0.1.0.tar` |
+| --- | --- | --- |
+| this session's container | 3.11.2 | `9a3e978c50c26644df742573d5aa7117d2c02899838288cd66aae57ab6a9497b` |
+| Rocky Linux 9 image | 3.9.25 | `9a3e978c50c26644df742573d5aa7117d2c02899838288cd66aae57ab6a9497b` |
+| the session's documentation image | 3.12.3 | `9a3e978c50c26644df742573d5aa7117d2c02899838288cd66aae57ab6a9497b` |
+
+The three archives are identical. Each image ran with `--network=none`
+and the clone mounted at the same path. Every later commit that changes
+`LICENSE`, `bin/bbrelay`, `VERSION` or a role skill changes this digest.
+
+A Windows host was not available, so the Windows half of the scenario was
+not run. Two measures cover it: `.gitattributes` keeps every shipped file LF
+on every checkout, and `tools/pack.py` refuses CRLF line endings. The bytes
+also ignore the checkout's modes and timestamps, as `tests/test_pack.py`
+shows.
+
+### Group 6: role skills (2026-12-26)
+
+- `tests/test_skills.py` (task 6.1) reads the five skills. It checks the
+  front matter of "Skill front matter", the `agents/openai.yaml` of "Codex
+  implicit invocation policy", the bootstrap through `join`, the contracts
+  of "Role contracts" and "Contract limits for every role", the worker and
+  coordinator loops, the length under 60 lines, and that
+  `share/bbrelay/skills/` holds exactly the ten skill files.
+- `tests/test_skill_paths.py` (task 6.2) covers "Skills found relative to
+  the CLI": from the checkout, from an archive built with `tarfile` and
+  extracted (`tools/pack.py` comes in group 7), and through a symbolic link
+  to a copy of `bin/bbrelay`. The interpreter gets the link's path, as
+  through the shebang: this session's `/tmp` is mounted `noexec`, so the
+  test does not execute the link itself. A CLI without `share/` refuses
+  `init` and writes nothing.
+- `tests/test_wait.py` (task 6.3) checks that each role's delivery ends with
+  its card, with the `report` and `wait` commands and its `--as` value, and
+  that the coordinator's deadline notice ends with its card too.
+- `tests/test_fingerprints.py` (task 6.4) covers the normalization, the
+  complete list, an edited skill named by the failing check, and two runs
+  of `tools/fingerprints.py` on a copy of the CLI.
+- `tests/test_skill_install.py` (tasks 6.5 and 6.6) covers "Installation as
+  copies", "Own copies recognized by released fingerprints", "Skill status
+  and removal", "Invocation instructions per harness", "Freshness by
+  content" and "Required OpenSpec skills". An earlier release is simulated
+  by a copy of the CLI whose runner skill had other text when
+  `tools/fingerprints.py` ran.
+- `tests/test_readme.py` (task 6.7) checks the "Setting up a group" section
+  and the `skills` subcommands.
+
+Same environment as the entries below. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths` | 73 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait`, `test_cycle` | 38 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 194 tests, OK, 19 skipped |
+
+- **Python 3.9:** the 19 skipped tests are the ones that need git, as in
+  group 5.
+- **Not covered by unit tests:** what a harness does with a skill. That
+  covers the scenarios "Operator registers a coordinator", "Coordinator
+  already present", "Idle runner", "Assignment delivered", the coordinator
+  loop scenarios, "Message asks for a push", "No permission prompt on the
+  CLI", "No automatic loading" and "Explicit invocation in Codex". The
+  loading and invocation rest on the Q1 evidence in design D13. The rest is
+  checked in real sessions by the follow-up "First real group run on one
+  workspace" of the tasks.
+- **Latency:** the role card adds output only, so the cross-container
+  latency of task 3.2 was not measured again.
+
+### Group 5: units and the enforced cycle (2026-12-26)
+
+- `tests/test_units.py` (task 5.1) covers "Unit queue" and "One unit in
+  progress": two queued units, names that are invalid or duplicate, and
+  repository paths that are missing, outside the workspace, repeated, not a
+  Git working tree or below the top of one.
+- `tests/test_cycle.py` (tasks 5.2 and 5.5) covers "Assignment", "Report
+  outcomes", "Revocation" and "Unit history", including a deadline of 90
+  minutes, a verifier reporting `done`, a `blocked` runner whose question
+  reaches the coordinator's `wait`, a late report after a revocation, and
+  the history of a unit with one failed round and its recorded commits.
+- `tests/test_transitions.py` (task 5.3) checks every row of the D10 table:
+  each role up to the frontier is accepted, and the role past it is refused
+  with the allowed roles named. It also covers "Enforced transitions",
+  "Frontier of the current unit", "Round limit" and "Operator resume and
+  abandon", with a pseudo-terminal for the confirmations.
+- `tests/test_git_checks.py` (task 5.4) covers the handover states of the
+  planner, the runner, the verifier and the archiver on temporary
+  repositories, with a fast-forward merge, a deleted branch, a merge that
+  lacks the verified commit, a detached HEAD, and a unit without
+  repositories run with no `git` on `PATH`.
+- `tests/test_readme.py` (task 5.6) now also checks the `unit` subcommands
+  and their options against their help.
+
+Same environment as the entries below, in four parts on the session's
+Python 3.11.2 with git 2.39.5. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units` | 48 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait`, `test_cycle` | 33 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks` | 42 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 143 tests, OK, 19 skipped |
+
+- **Python 3.9:** no local image has both Python 3.9 and git, so the 19
+  tests that need git ran only on Python 3.11.2. They are skipped on Python
+  3.9 with the reason "git is not installed on this host".
+- **First Python 3.9 run:** it failed one test. Without git, the refusal of
+  `unit add --repos notes` did not name the repository. The refusal now
+  names it. Part A and the Python 3.9 run were repeated after the fix, with
+  the results above; parts B, C and D ran before it.
+- **Latency:** the group adds no wake-up path, so the cross-container
+  latency of task 3.2 was not measured again.
+
+### Group 4: harness profiles (2026-12-26)
+
+- `tests/test_harness.py` (task 4.1) covers "Harness identification" and
+  "Wait instruction per harness": the `AI_AGENT` values, the own variables of
+  Codex, Antigravity CLI and Rovo Dev without `AI_AGENT`, `--harness` over
+  `AI_AGENT`, an unidentified harness, and each harness's instruction and
+  `--timeout`, with both Codex forms.
+- `tests/test_readme.py` (task 4.2) checks that the README's harness table,
+  wait instructions and extra setup match the profiles.
+- The Codex `rust-v0.179.0` source, read under the workspace scratch folder
+  without running it, confirmed `background_terminal_max_timeout` for the
+  README: a top-level `config.toml` key, in milliseconds, default 300 000,
+  that caps an empty `write_stdin`. Design D7 records the evidence.
+
+Same environment as the entries below. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness` | 38 tests, OK |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait` | 17 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 75 tests, OK, none skipped |
+
+The profiles change `join` and the default `--timeout` of `wait`, not the
+wake-up path, so the cross-container latency of task 3.2 was not measured
+again. The wait instructions themselves are checked in real sessions by the
+follow-up "First real group run on one workspace" of the tasks.
+
+### Task 2.2 again: board version check (2026-12-26)
+
+The operator replaced design D15 on 2026-12-26: boards are transient and are
+not upgraded. Every command, `init` included, now refuses a board that
+another CLI version or another board format created, and names the steps to
+start a new board. `tests/test_board.py` covers the scenarios of "Board
+version compatibility", and a new board after the old one is removed.
+
+Same environment as the entry below. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme` | 21 tests, OK |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait` | 17 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 58 tests, OK, none skipped |
+
+The check does not touch `wait` or publication, so the cross-container
+latency of task 3.2 was not measured again.
+
+### Groups 2 and 3: board core and blocking wait (2026-12-26)
+
+Environment:
+- The session ran in a Linux container with Python 3.11.2. The workspace was
+  a virtiofs bind mount.
+- A second container came from the session's rootless Podman engine: the
+  Rocky Linux 9 image with Python 3.9.25, run with `--network=none` and the
+  workspace path bind-mounted at the same path.
+- Test temporary directories were on the workspace mount (`TMPDIR` under the
+  workspace scratch folder), so the tests ran on the file system that a real
+  board uses.
+
+Unit suite, `python3 -m unittest`, run in three parallel parts on the
+session's Python 3.11.2:
+
+| Part | Modules | Tasks | Result |
+| --- | --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme` | 2.1, 2.2, 2.6, 3.3 | 17 tests, OK (second run) |
+| B | `test_log`, `test_roles` | 2.3, 2.4 | 20 tests, OK |
+| C | `test_status`, `test_wait` | 2.5, 3.1 | 17 tests, OK, none skipped |
+
+The first run of part A had one error, in a test and not in the CLI. It is
+described under "virtiofs and rewritten links" below. The test was fixed and
+part A ran again.
+
+Python 3.9: the whole suite ran inside the Rocky Linux 9 container, with the
+repository mounted read-only. Result: 54 tests, OK, none skipped, including
+the inotify, pseudo-terminal and race tests. The first run had the same test
+error as part A.
+
+#### Report from another container (task 3.2)
+
+The coordinator's `bbrelay wait` ran in the session. For each trial, a new
+Rocky Linux 9 container loaded the same `bin/bbrelay` and published the
+runner's report. The writer recorded the time just before `link()`, and the
+latency is the time from then to the exit of `wait`. Both containers share
+one kernel clock. One container ran at a time.
+
+| Trials | Wake-up | Latency | Exit code | Report printed |
+| --- | --- | --- | --- | --- |
+| 1-5 | inotify | 0.025-0.053 s | 0 | yes |
+| 6-7 | scan only (`BBRELAY_NO_INOTIFY=1`) | 2.033-2.048 s | 0 | yes |
+
+Result: pass. The scenario asks for one second with inotify, and the scan
+fallback stays within its five seconds.
+
+#### virtiofs and rewritten links
+
+On the workspace virtiofs mount, a file published with `link()` cannot be
+opened for writing once its temporary name is removed: `open()` for writing
+fails with `EBADF`. Reading it works, and so do `unlink()` and
+`os.replace()` over it, as the tests of `leave`, `release` and the board
+format show. A minimal reproduction:
+1. Create `t1` with `O_EXCL`, write and `fsync` it.
+2. Call `link("t1", "final")`, then `unlink("t1")`.
+3. Opening `final` for writing fails with `EBADF`. While `t1` still exists,
+   the same write succeeds.
+
+The CLI never rewrites a file that it published: messages, registrations and
+`board.json` are written once, and bbrelay does not upgrade boards (design
+D15), so no command rewrites `board.json`. The failing test rewrote
+`board.json` in place to simulate a newer board format. It now replaces the
+file with `os.replace()`.
+
+### Group 1: repository scaffolding (2026-12-26)
+
+- `git check-attr eol -- bin/bbrelay` reported `lf`.
+- `git status` no longer listed `.agents/` or `.claude/`.
+- `privacy.py hooks status` reported the hooks as current. The scaffolding
+  commit ran the pre-commit hook, as the Git trace showed.
+- `privacy.py check --ref` is unavailable until hull-core lists this
+  repository's public baseline (design D17).

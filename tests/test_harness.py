@@ -1,0 +1,141 @@
+"""Task 4.1: harness identification and the wait instruction of each harness."""
+
+import unittest
+
+from .support import BoardTestCase, bbrelay, clean_environment
+
+IDS = ("claude-code", "codex", "opencode", "pi", "antigravity-cli", "rovodev")
+
+
+class HarnessIdentificationTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+
+    def join_with(self, role, *arguments, **environment):
+        return self.run_cli("join", role, *arguments, environment=clean_environment(**environment))
+
+    def assertJoinedAs(self, role, harness, *arguments, **environment):
+        result = self.join_with(role, *arguments, **environment)
+        self.assertExit(result, 0)
+        self.assertIn("Registered as %s (harness %s)." % (role, harness), result.stdout)
+        self.assertEqual(bbrelay.read_registration(self.board, role)["harness"], harness)
+        bbrelay.remove_registration(self.board, role)
+        return result
+
+    def test_profiles_cover_the_six_harnesses(self):
+        self.assertEqual(tuple(bbrelay.HARNESSES), IDS)
+
+    def test_identified_by_ai_agent(self):
+        self.assertJoinedAs("runner", "claude-code", AI_AGENT="claude-code_2-1-352_agent")
+        self.assertJoinedAs("runner", "opencode", AI_AGENT="opencode")
+        self.assertJoinedAs("runner", "pi", AI_AGENT="pi")
+
+    def test_identified_by_the_harness_own_variables(self):
+        self.assertJoinedAs("verifier", "codex", CODEX_THREAD_ID="0199-thread", CODEX_CI="1")
+        self.assertJoinedAs("verifier", "antigravity-cli", ANTIGRAVITY_AGENT="1")
+        self.assertJoinedAs("verifier", "rovodev", ROVODEV_CLI="1")
+
+    def test_own_variables_of_harnesses_that_also_set_ai_agent(self):
+        self.assertJoinedAs("planner", "claude-code", CLAUDECODE="1")
+        self.assertJoinedAs("planner", "opencode", OPENCODE="1")
+        self.assertJoinedAs("planner", "pi", PI_CODING_AGENT="true")
+
+    def test_unknown_ai_agent_falls_back_to_own_variables(self):
+        self.assertJoinedAs("archiver", "codex", AI_AGENT="another-agent", CODEX_THREAD_ID="x")
+
+    def test_explicit_harness(self):
+        self.assertJoinedAs("planner", "pi", "--harness", "pi", AI_AGENT="opencode")
+
+    def test_unidentified_harness(self):
+        result = self.join_with("runner")
+        self.assertExit(result, 2)
+        for identifier in IDS:
+            self.assertIn(identifier, result.stderr)
+        self.assertEqual(list(self.board.roles.iterdir()), [])
+
+    def test_unknown_explicit_harness(self):
+        result = self.join_with("runner", "--harness", "cursor", AI_AGENT="opencode")
+        self.assertExit(result, 2)
+        self.assertIn("rovodev", result.stderr)
+        self.assertEqual(list(self.board.roles.iterdir()), [])
+
+
+class WaitInstructionTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+
+    def instruction(self, role, harness):
+        result = self.run_cli("join", role, "--harness", harness)
+        self.assertExit(result, 0)
+        token = next(line.split(": ", 1)[1] for line in result.stdout.splitlines()
+                     if line.startswith("Session token: "))
+        lines = [line for line in result.stdout.splitlines() if line.startswith("Wait for your turn.")]
+        self.assertEqual(len(lines), 1, result.stdout)
+        self.assertIn("Exit code 3 means no turn yet: run the same command again", result.stdout)
+        return lines[0], token
+
+    def test_claude_code_session_joins(self):
+        text, token = self.instruction("runner", "claude-code")
+        self.assertIn("`bbrelay wait --timeout 3600 --as runner:%s`" % token, text)
+        self.assertIn("as a background command", text)
+        self.assertIn("`run_in_background: true`", text)
+        self.assertIn("end your turn until the command exits", text)
+
+    def test_pi_session_joins(self):
+        text, token = self.instruction("archiver", "pi")
+        self.assertIn("`bbrelay wait --timeout 3600 --as archiver:%s`" % token, text)
+        self.assertIn("in the foreground, with no tool timeout", text)
+
+    def test_codex_session_joins(self):
+        text, token = self.instruction("verifier", "codex")
+        command = "`bbrelay wait --timeout 3600 --as verifier:%s`" % token
+        self.assertIn("start %s with `exec_command`" % command, text)
+        self.assertIn("call `write_stdin` on that session with empty `chars`", text)
+        self.assertIn("until the command exits", text)
+        cell, direct = text.split("Otherwise", 1)
+        self.assertIn("If your shell tools run from code cells, do it all in one cell", cell)
+        self.assertIn('`// @exec: {"yield_time_ms": 3660000}`', cell)
+        self.assertIn("`yield_time_ms: 300000`, in a loop", cell)
+        self.assertIn("make the same calls directly", direct)
+        self.assertIn("`yield_time_ms: 3660000` on `write_stdin`", direct)
+
+    def test_rovo_dev_session_joins(self):
+        text, token = self.instruction("planner", "rovodev")
+        self.assertIn("`bbrelay wait --timeout 260 --as planner:%s`" % token, text)
+        self.assertIn("in the foreground", text)
+        self.assertIn("`timeout` set to 270", text)
+
+    def test_opencode_and_antigravity_sessions_join(self):
+        text, token = self.instruction("runner", "opencode")
+        self.assertIn("`bbrelay wait --timeout 3600 --as runner:%s`" % token, text)
+        self.assertIn("`background: true`", text)
+        self.assertIn("end your turn until the command exits", text)
+        text, token = self.instruction("verifier", "antigravity-cli")
+        self.assertIn("`bbrelay wait --timeout 3600 --as verifier:%s`" % token, text)
+        self.assertIn("`run_command` with `WaitMsBeforeAsync: 500`", text)
+        self.assertIn("end your turn until the command exits", text)
+
+    def test_wait_default_timeout_follows_the_profile(self):
+        for identifier in IDS:
+            expected = 260.0 if identifier == "rovodev" else 3600.0
+            self.assertEqual(bbrelay.harness_timeout(identifier), expected)
+        self.assertEqual(bbrelay.harness_timeout("unknown"), bbrelay.DEFAULT_TIMEOUT)
+
+    def test_profiles_hold_the_q1_values(self):
+        expected = {
+            "claude-code": (".claude/skills/", "/bbrelay-runner"),
+            "codex": (".agents/skills/", "$bbrelay-runner"),
+            "opencode": (".agents/skills/", "@bbrelay-runner"),
+            "pi": (".agents/skills/", "/skill:bbrelay-runner"),
+            "antigravity-cli": (".agents/skills/", "/bbrelay-runner"),
+            "rovodev": (".rovodev/skills/", "use the bbrelay-runner skill"),
+        }
+        for identifier, (folder, invocation) in expected.items():
+            self.assertEqual(bbrelay.HARNESSES[identifier]["skills"], folder)
+            self.assertEqual(bbrelay.skill_invocation(identifier, "bbrelay-runner"), invocation)
+
+
+if __name__ == "__main__":
+    unittest.main()
