@@ -8,7 +8,7 @@ help, and the exit code table must match the CLI's list.
 import re
 import unittest
 
-from .support import REPO, BoardTestCase
+from .support import REPO, BoardTestCase, bbrelay
 
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 FENCE = re.compile(r"```[a-z]*\n(.*?)```", re.S)
@@ -64,6 +64,41 @@ class ReadmeTest(BoardTestCase):
         listed = re.findall(r"(?m)^  ([0-9])  \S", self.help_text())
         self.assertEqual(sorted(documented), sorted(listed))
         self.assertEqual(sorted(listed), ["0", "1", "2", "3", "4"])
+
+    def section(self, heading):
+        start = self.readme.index("\n%s\n" % heading)
+        end = self.readme.find("\n## ", start + len(heading) + 2)
+        return self.readme[start:end if end != -1 else len(self.readme)]
+
+    def test_harness_table_matches_the_profiles(self):
+        rows = {}
+        for line in self.section("## Harnesses").splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) == 7 and cells[1].startswith("`"):
+                rows[cells[1].strip("`")] = cells
+        self.assertEqual(sorted(rows), sorted(bbrelay.HARNESSES))
+        for identifier, profile in bbrelay.HARNESSES.items():
+            name, _, identified, folder, invocation, strategy, timeout = rows[identifier]
+            self.assertEqual(name, profile["name"])
+            expected = (["`AI_AGENT=%s`" % profile["ai_agent"]] if profile["ai_agent"] else [])
+            expected += ["`%s`" % variable for variable in profile["variables"]]
+            self.assertEqual(identified, ", ".join(expected), identifier)
+            self.assertEqual(folder, "`%s`" % profile["skills"], identifier)
+            self.assertEqual(invocation,
+                             "`%s`" % bbrelay.skill_invocation(identifier, "bbrelay-<role>"))
+            self.assertEqual(strategy, profile["strategy"], identifier)
+            self.assertEqual(int(timeout), profile["timeout"], identifier)
+
+    def test_wait_instructions_and_setup_match_the_profiles(self):
+        text = " ".join(self.section("## Harnesses").split())
+        for identifier, profile in bbrelay.HARNESSES.items():
+            instruction = bbrelay.wait_instruction(identifier, "<role>", "<token>")
+            self.assertIn("**%s:** %s" % (profile["name"], instruction), text, identifier)
+            if profile["setup"]:
+                self.assertIn("**%s:** %s" % (profile["name"], profile["setup"]), text, identifier)
+        extra = " ".join(self.section("### Extra setup").split())
+        self.assertIn("background_terminal_max_timeout", extra)
+        self.assertIn("Trust the workspace in each Pi session", extra)
 
 
 if __name__ == "__main__":

@@ -46,13 +46,13 @@
 
 Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned sources" and "Harness sessions").
 
-- [ ] 4.1 Implement the harness profiles (design D7) for `claude-code`, `codex`, `opencode`, `pi`, `antigravity-cli` and `rovodev`, with the values of Q1: identifying variables, project skill folder, invocation form, wait strategy and `--timeout`. Make `join` identify the harness from `--harness`, then `AI_AGENT`, then the harness's own variables; refuse when none applies; and print the wait instruction. Verify with `tests/test_harness.py` against the scenarios of "Harness identification" and "Wait instruction per harness":
+- [x] 4.1 Implement the harness profiles (design D7) for `claude-code`, `codex`, `opencode`, `pi`, `antigravity-cli` and `rovodev`, with the values of Q1: identifying variables, project skill folder, invocation form, wait strategy and `--timeout`. Make `join` identify the harness from `--harness`, then `AI_AGENT`, then the harness's own variables; refuse when none applies; and print the wait instruction. Verify with `tests/test_harness.py` against the scenarios of "Harness identification" and "Wait instruction per harness":
   - `AI_AGENT` values `claude-code_2-1-352_agent`, `opencode` and `pi`;
   - Codex detected from `CODEX_THREAD_ID`, Antigravity CLI from `ANTIGRAVITY_AGENT` and Rovo Dev from `ROVODEV_CLI`, each without `AI_AGENT`;
   - `--harness` overrides `AI_AGENT`;
   - an unidentified harness exits `2` and lists the ids;
   - the instruction and `--timeout` of each harness: 3600 for all but Rovo Dev, and 260 for Rovo Dev with the shell tool's `timeout` at 270; for Codex, both the code cell form and the direct form.
-- [ ] 4.2 Add a README section with each harness's skill folder, how to invoke a skill, its wait instruction, and the extra setup it needs (trusting the project in Pi, and `background_terminal_max_timeout` for Codex when its shell tools do not run from code cells), taken from the profiles. Verify with `tests/test_readme.py`: the README table matches the profiles.
+- [x] 4.2 Add a README section with each harness's skill folder, how to invoke a skill, its wait instruction, and the extra setup it needs (trusting the project in Pi, and `background_terminal_max_timeout` for Codex when its shell tools do not run from code cells), taken from the profiles. Verify with `tests/test_readme.py`: the README table matches the profiles.
 
 ## 5. Units and enforced cycle (`bbrelay-cycle`)
 

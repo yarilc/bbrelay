@@ -204,7 +204,12 @@ without running it:
   `core/src/config/mod.rs`: a default cell yield of 30 000 ms;
   `code-mode-runtime/src/service.rs` and `core/src/code_mode_host.rs`: a cell
   yield is capped only by an optional `max_yield_time_ms`, which sessions do
-  not set.
+  not set;
+- `config/src/config_toml.rs` and `core/src/unified_exec/process_manager.rs`:
+  `background_terminal_max_timeout` is a top-level `config.toml` key, in
+  milliseconds, default 300 000, and an empty `write_stdin` waits its
+  `yield_time_ms` clamped between 5 000 ms and that key. Read on 2026-12-26
+  for group 4.
 
 Idle cost with the D7 timeouts: about one wake-up an hour for Claude Code,
 OpenCode, Antigravity CLI, Pi and Codex in code cells, about twelve for Codex
@@ -362,7 +367,7 @@ strategies, measured in Q1 phase B:
 | --- | --- | --- | --- |
 | Background with an exit notification | Claude Code, OpenCode, Antigravity CLI | run `wait` as a background command (`run_in_background`; `background: true`; `run_command` with `WaitMsBeforeAsync` 500), then end the turn | 3600 |
 | Foreground without a limit | Pi | run `wait` in the foreground, with no tool timeout | 3600 |
-| Yielding command session | Codex | when shell tools run from code cells: in one cell, with `// @exec: {"yield_time_ms": 3660000}`, start `wait` with `exec_command` and loop on an empty `write_stdin` with `yield_time_ms: 300000` until it exits. Otherwise make the same calls directly | 3600 |
+| Yielding command session | Codex | when shell tools run from code cells: in one cell, with `// @exec: {"yield_time_ms": 3660000}`, start `wait` with `exec_command` and loop on an empty `write_stdin` with `yield_time_ms: 300000` until it exits. Otherwise make the same calls directly, with `yield_time_ms: 3660000` on `write_stdin`: Codex caps it at `background_terminal_max_timeout`, so it waits 300 s by default and the whole `wait` once the operator raises the setting | 3600 |
 | Foreground within a tool limit | Rovo Dev | run `wait` in the foreground with the `bash` tool's `timeout` at 270 | 260 |
 
 A timeout of 3600 s costs about one idle wake-up an hour. Rovo Dev's 260 s

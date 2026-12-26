@@ -138,6 +138,69 @@ always safe. It wakes the model only when there is something to do:
 - When the session's registration is released while it waits, `wait`
   refuses with exit code 2.
 
+## Harnesses
+
+bbrelay knows the six agent harnesses that the Hull sandboxes ship. `join`
+identifies the session's harness from `--harness`, then from the `AI_AGENT`
+variable, then from the harness's own variables, and refuses when none
+applies. It records the harness in the registration and prints the
+harness's wait instruction.
+
+| Harness | Id | Identified by | Skill folder | Invoke a role skill | Wait strategy | `--timeout` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | `claude-code` | `AI_AGENT=claude-code_<version>_agent`, `CLAUDECODE` | `.claude/skills/` | `/bbrelay-<role>` | Background with an exit notification | 3600 |
+| Codex CLI | `codex` | `CODEX_THREAD_ID` | `.agents/skills/` | `$bbrelay-<role>` | Yielding command session | 3600 |
+| OpenCode | `opencode` | `AI_AGENT=opencode`, `OPENCODE` | `.agents/skills/` | `@bbrelay-<role>` | Background with an exit notification | 3600 |
+| Pi | `pi` | `AI_AGENT=pi`, `PI_CODING_AGENT` | `.agents/skills/` | `/skill:bbrelay-<role>` | Foreground without a limit | 3600 |
+| Antigravity CLI | `antigravity-cli` | `ANTIGRAVITY_AGENT` | `.agents/skills/` | `/bbrelay-<role>` | Background with an exit notification | 3600 |
+| Rovo Dev CLI | `rovodev` | `ROVODEV_CLI` | `.rovodev/skills/` | `use the bbrelay-<role> skill` | Foreground within a tool limit | 260 |
+
+The skill folder is the project folder where the harness reads the role
+skills. Rovo Dev has no skill commands: ask for the skill by name in the
+prompt.
+
+### Wait instructions
+
+`join` prints the instruction for the session's harness, with the role and
+the token in place of `<role>` and `<token>`:
+
+- **Claude Code:** Run `bbrelay wait --timeout 3600 --as <role>:<token>` as
+  a background command (the Bash tool with `run_in_background: true`), then
+  end your turn until the command exits: you are re-invoked then.
+- **Codex CLI:** If your shell tools run from code cells, do it all in one
+  cell that starts with `// @exec: {"yield_time_ms": 3660000}`: start
+  `bbrelay wait --timeout 3600 --as <role>:<token>` with `exec_command`,
+  then call `write_stdin` on that session with empty `chars` and
+  `yield_time_ms: 300000`, in a loop until the command exits, and only then
+  end the cell. Otherwise make the same calls directly, with
+  `yield_time_ms: 3660000` on `write_stdin`, and call it again until the
+  command exits.
+- **OpenCode:** Run `bbrelay wait --timeout 3600 --as <role>:<token>` as a
+  background command (the bash tool with `background: true`), then end your
+  turn until the command exits: you are resumed then.
+- **Pi:** Run `bbrelay wait --timeout 3600 --as <role>:<token>` in the
+  foreground, with no tool timeout, and wait until it exits.
+- **Antigravity CLI:** Run `bbrelay wait --timeout 3600 --as <role>:<token>`
+  as a background command (`run_command` with `WaitMsBeforeAsync: 500`),
+  then end your turn until the command exits: you are notified then.
+- **Rovo Dev CLI:** Run `bbrelay wait --timeout 260 --as <role>:<token>` in
+  the foreground, with the bash tool's `timeout` set to 270. It returns
+  before that limit.
+
+Whatever the harness, exit code 3 means no turn yet: run the same command
+again, the same way. Exit code 0 means it is your turn.
+
+### Extra setup
+
+- **Codex CLI:** When the shell tools do not run from code cells, raise
+  `background_terminal_max_timeout` in the session's Codex configuration to
+  3660000 milliseconds: `background_terminal_max_timeout = 3660000` in
+  `config.toml`, or `codex -c background_terminal_max_timeout=3660000`. With
+  the default of 300000, each `write_stdin` returns after 5 minutes, and an
+  idle worker wakes about twelve times an hour.
+- **Pi:** Trust the workspace in each Pi session: Pi reads the project's
+  `.agents/skills/` only in a trusted project.
+
 ## Upgrades
 
 Board data is transient, and bbrelay does not upgrade boards. `board.json`

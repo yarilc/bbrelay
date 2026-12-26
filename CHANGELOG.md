@@ -20,3 +20,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   deadline.
 - The README with the overview, the board layout, the commands and the exit
   codes.
+- Harness profiles for Claude Code, Codex CLI, OpenCode, Pi, Antigravity CLI
+  and Rovo Dev CLI. `join` identifies the session's harness and prints its
+  wait instruction, and the README lists each harness's skill folder, skill
+  invocation, wait strategy, `--timeout` and extra setup.

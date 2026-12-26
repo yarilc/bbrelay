@@ -52,47 +52,108 @@ DEFAULT_TIMEOUT = 3600.0
 ROUNDS_PER_GRANT = 5
 PUBLISH_ATTEMPTS = 1000
 
-# Harness identification (design D7). `agent` matches the AI_AGENT value,
-# `variables` are the harness's own environment variables.
+# Harness profiles (design D7), with the values that Q1 measured:
+# - `ai_agent`: the AI_AGENT value the harness sets, as documented; a value
+#   matches the id itself or the id followed by "_" and a version;
+# - `variables`: the harness's own environment variables;
+# - `skills`: the project skill folder the harness reads (design D12);
+# - `invoke`: how the operator invokes a skill, with `{skill}` for its name;
+# - `strategy` and `wait`: how the session runs `bbrelay wait`, with
+#   `{command}` for the full command line;
+# - `timeout`: the `--timeout` for `wait`, in seconds;
+# - `setup`: extra setup the harness needs, or None.
 HARNESSES = {
     "claude-code": {
         "name": "Claude Code",
-        "agent": lambda value: value == "claude-code" or value.startswith("claude-code_"),
+        "ai_agent": "claude-code_<version>_agent",
         "variables": ("CLAUDECODE",),
-        "timeout": 3600.0,
+        "skills": ".claude/skills/",
+        "invoke": "/{skill}",
+        "strategy": "Background with an exit notification",
+        "timeout": 3600,
+        "wait": "Run `{command}` as a background command (the Bash tool with "
+                "`run_in_background: true`), then end your turn until the command exits: "
+                "you are re-invoked then.",
+        "setup": None,
     },
     "codex": {
         "name": "Codex CLI",
-        "agent": lambda value: value == "codex",
+        "ai_agent": None,
         "variables": ("CODEX_THREAD_ID",),
-        "timeout": 3600.0,
+        "skills": ".agents/skills/",
+        "invoke": "${skill}",
+        "strategy": "Yielding command session",
+        "timeout": 3600,
+        "wait": "If your shell tools run from code cells, do it all in one cell that starts "
+                "with `// @exec: {{\"yield_time_ms\": 3660000}}`: start `{command}` with "
+                "`exec_command`, then call `write_stdin` on that session with empty `chars` "
+                "and `yield_time_ms: 300000`, in a loop until the command exits, and only then "
+                "end the cell. Otherwise make the same calls directly, with "
+                "`yield_time_ms: 3660000` on `write_stdin`, and call it again until the "
+                "command exits.",
+        "setup": "When the shell tools do not run from code cells, raise "
+                 "`background_terminal_max_timeout` in the session's Codex configuration to "
+                 "3660000 milliseconds: `background_terminal_max_timeout = 3660000` in "
+                 "`config.toml`, or `codex -c background_terminal_max_timeout=3660000`. With "
+                 "the default of 300000, each `write_stdin` returns after 5 minutes, and an "
+                 "idle worker wakes about twelve times an hour.",
     },
     "opencode": {
         "name": "OpenCode",
-        "agent": lambda value: value == "opencode",
+        "ai_agent": "opencode",
         "variables": ("OPENCODE",),
-        "timeout": 3600.0,
+        "skills": ".agents/skills/",
+        "invoke": "@{skill}",
+        "strategy": "Background with an exit notification",
+        "timeout": 3600,
+        "wait": "Run `{command}` as a background command (the bash tool with "
+                "`background: true`), then end your turn until the command exits: "
+                "you are resumed then.",
+        "setup": None,
     },
     "pi": {
         "name": "Pi",
-        "agent": lambda value: value == "pi",
+        "ai_agent": "pi",
         "variables": ("PI_CODING_AGENT",),
-        "timeout": 3600.0,
+        "skills": ".agents/skills/",
+        "invoke": "/skill:{skill}",
+        "strategy": "Foreground without a limit",
+        "timeout": 3600,
+        "wait": "Run `{command}` in the foreground, with no tool timeout, and wait until it "
+                "exits.",
+        "setup": "Trust the workspace in each Pi session: Pi reads the project's "
+                 "`.agents/skills/` only in a trusted project.",
     },
     "antigravity-cli": {
         "name": "Antigravity CLI",
-        "agent": lambda value: value == "antigravity-cli",
+        "ai_agent": None,
         "variables": ("ANTIGRAVITY_AGENT",),
-        "timeout": 3600.0,
+        "skills": ".agents/skills/",
+        "invoke": "/{skill}",
+        "strategy": "Background with an exit notification",
+        "timeout": 3600,
+        "wait": "Run `{command}` as a background command (`run_command` with "
+                "`WaitMsBeforeAsync: 500`), then end your turn until the command exits: "
+                "you are notified then.",
+        "setup": None,
     },
     "rovodev": {
         "name": "Rovo Dev CLI",
-        "agent": lambda value: value == "rovodev",
+        "ai_agent": None,
         "variables": ("ROVODEV_CLI",),
-        "timeout": 260.0,
+        "skills": ".rovodev/skills/",
+        "invoke": "use the {skill} skill",
+        "strategy": "Foreground within a tool limit",
+        "timeout": 260,
+        "wait": "Run `{command}` in the foreground, with the bash tool's `timeout` set to 270. "
+                "It returns before that limit.",
+        "setup": None,
     },
 }
+# Step 3 of the identification: the harnesses that set no AI_AGENT come first.
 OWN_VARIABLE_ORDER = ("codex", "antigravity-cli", "rovodev", "claude-code", "opencode", "pi")
+WAIT_RESULTS = ("Exit code 3 means no turn yet: run the same command again, the same way. "
+                "Exit code 0 means it is your turn: act on the message it prints.")
 
 MESSAGE_KINDS = ("assign", "report", "revoke", "leave", "release", "resume", "abandon")
 HEADER_KEY = re.compile(r"[a-z][a-z0-9-]*\Z")
@@ -681,16 +742,16 @@ def session(board, value):
 
 
 def identify_harness(explicit, environment):
+    """Return the harness id: --harness, then AI_AGENT, then own variables (D7)."""
     if explicit:
         if explicit not in HARNESSES:
             raise Refusal("unknown harness %r; the supported harnesses are %s"
                           % (explicit, ", ".join(HARNESSES)))
         return explicit
     agent = environment.get("AI_AGENT", "")
-    if agent:
-        for identifier, profile in HARNESSES.items():
-            if profile["agent"](agent):
-                return identifier
+    for identifier in HARNESSES:
+        if agent == identifier or agent.startswith(identifier + "_"):
+            return identifier
     for identifier in OWN_VARIABLE_ORDER:
         if any(environment.get(name) for name in HARNESSES[identifier]["variables"]):
             return identifier
@@ -700,7 +761,21 @@ def identify_harness(explicit, environment):
 
 def harness_timeout(identifier):
     profile = HARNESSES.get(identifier or "")
-    return profile["timeout"] if profile else DEFAULT_TIMEOUT
+    return float(profile["timeout"]) if profile else DEFAULT_TIMEOUT
+
+
+def wait_command(identifier, role, token):
+    return "bbrelay wait --timeout %d --as %s:%s" % (HARNESSES[identifier]["timeout"], role, token)
+
+
+def wait_instruction(identifier, role, token):
+    """The wait instruction that `join` prints for a harness (design D7)."""
+    command = wait_command(identifier, role, token)
+    return HARNESSES[identifier]["wait"].format(command=command)
+
+
+def skill_invocation(identifier, skill):
+    return HARNESSES[identifier]["invoke"].format(skill=skill)
 
 
 def interactive():
@@ -791,6 +866,9 @@ def command_join(arguments):
     print("Registered as %s (harness %s)." % (role, harness))
     print("Session token: %s" % token)
     print("Pass --as %s:%s to every session command. The token is shown only once." % (role, token))
+    print()
+    print("Wait for your turn. %s" % wait_instruction(harness, role, token))
+    print(WAIT_RESULTS)
     return EXIT_OK
 
 

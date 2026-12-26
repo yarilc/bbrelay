@@ -5,6 +5,34 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 4: harness profiles (2026-12-26)
+
+- `tests/test_harness.py` covers "Harness identification" and "Wait
+  instruction per harness": the `AI_AGENT` values, the own variables of
+  Codex, Antigravity CLI and Rovo Dev without `AI_AGENT`, `--harness` over
+  `AI_AGENT`, an unidentified harness, and each harness's instruction and
+  `--timeout`, with both Codex forms.
+- `tests/test_readme.py` checks that the README's harness table, wait
+  instructions and extra setup match the profiles.
+- The Codex `rust-v0.179.0` source, read under the workspace scratch folder
+  without running it, confirmed `background_terminal_max_timeout` for the
+  README: a top-level `config.toml` key, in milliseconds, default 300 000,
+  that caps an empty `write_stdin`. Design D7 records the evidence.
+
+Same environment as the entries below. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness` | 38 tests, OK |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait` | 17 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 75 tests, OK, none skipped |
+
+The profiles change `join` and the default `--timeout` of `wait`, not the
+wake-up path, so the cross-container latency of task 3.2 was not measured
+again. The wait instructions themselves are checked in real sessions by the
+follow-up "First real group run on one workspace" of the tasks.
+
 ### Task 2.2 again: board version check (2026-12-26)
 
 The operator replaced design D15 on 2026-12-26: boards are transient and are
