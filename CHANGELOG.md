@@ -35,3 +35,6 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `join` refuses outdated skills and missing OpenSpec skills, every `wait`
   delivery ends with the role card, and `skills status` and `skills remove`
   manage the copies.
+- `tools/pack.py`, which builds the reproducible release archive
+  `bbrelay-<version>.tar` and its `SHA256SUMS`, and the README sections on
+  installation, removal and releasing.

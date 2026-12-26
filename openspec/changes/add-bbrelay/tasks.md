@@ -92,13 +92,13 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 
 ## 7. Release archive (`bbrelay-release`)
 
-- [ ] 7.1 Write `tools/pack.py` (design D14): it builds `bbrelay-<version>.tar` with the layout of "Release archive layout", deterministically, and refuses as "Version checks before packing" states. Verify with `tests/test_pack.py`:
+- [x] 7.1 Write `tools/pack.py` (design D14): it builds `bbrelay-<version>.tar` with the layout of "Release archive layout", deterministically, and refuses as "Version checks before packing" states. Verify with `tests/test_pack.py`:
   - the entries, modes and owners of the archive;
   - two copies of the repository with different modes, timestamps and file order give the same bytes;
   - `tarfile` and GNU `tar -tvf` list the expected entries;
   - a version mismatch and a skill without fingerprint exit nonzero and write no archive.
 - [ ] 7.2 Verify the scenario "Two hosts, one archive": pack the same commit in this session and in a second container image with another Python (the Python 3.9 image of 8.2), and compare the SHA-256. Record both in `docs/validation.md`.
-- [ ] 7.3 Document in `README.md` the installation from a release (download, `SHA256SUMS` check, extraction, `PATH`), use from a checkout, the upgrade, which starts from a new board (design D15), and removal. Add a maintainer section on releasing: update `VERSION`, `CHANGELOG.md` and the CLI version, run `tools/fingerprints.py`, run the suite, pack, tag `v<version>`, and publish the archive with `SHA256SUMS`; a published asset is never replaced. Verify with `tests/test_readme.py`, including the archive name that matches `VERSION`.
+- [x] 7.3 Document in `README.md` the installation from a release (download, `SHA256SUMS` check, extraction, `PATH`), use from a checkout, the upgrade, which starts from a new board (design D15), and removal. Add a maintainer section on releasing: update `VERSION`, `CHANGELOG.md` and the CLI version, run `tools/fingerprints.py`, run the suite, pack, tag `v<version>`, and publish the archive with `SHA256SUMS`; a published asset is never replaced. Verify with `tests/test_readme.py`, including the archive name that matches `VERSION`.
 
 ## 8. Integration
 

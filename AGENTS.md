@@ -37,7 +37,9 @@ These guidelines apply to every contributor, human or agent.
   `python3 -I tools/fingerprints.py`: the tests fail while a skill file has
   no fingerprint in the CLI's list. Never remove a fingerprint, since
   `init` and `skills remove` recognize the copies of earlier releases by it
-  (design D12).
+  (design D12). The one exception: until v0.1.0 is published, no release
+  has shipped a skill, so the list may be rebuilt from the current skills
+  when one changes.
 - Record each check that a change runs in `docs/validation.md`, with its
   result, or as unavailable with the reason.
 
@@ -68,8 +70,8 @@ the reason.
 2. Run `python3 -I tools/fingerprints.py` to add the shipped skills'
    fingerprints to the CLI.
 3. Run the suite.
-4. Pack with `python3 -I tools/pack.py`, which builds
-   `bbrelay-<version>.tar`.
+4. Pack with `python3 -I tools/pack.py`, which writes
+   `dist/bbrelay-<version>.tar` and `dist/SHA256SUMS`.
 5. Tag `v<version>` on `main`.
 6. Publish a GitHub release with the archive and its `SHA256SUMS`. A
    published asset is never replaced: a fix is a new version.

@@ -603,6 +603,12 @@ same.
 - `tools/pack.py` refuses when `VERSION` and the CLI's version differ, or when
   a role skill file has no released fingerprint (D12), so a release cannot
   ship a skill that a later release would not recognize.
+- `tools/pack.py` writes the ustar headers itself instead of through
+  `tarfile`, so that the bytes do not depend on the Python version. It
+  writes `dist/bbrelay-<version>.tar` and `dist/SHA256SUMS`. `.gitattributes`
+  keeps every shipped file LF on every checkout. `tools/pack.py` also
+  refuses a shipped file with CRLF line endings or a byte order mark, so a
+  checkout that ignored `.gitattributes` cannot pack other bytes.
 - A release is a tag `v<version>` on `main` and a GitHub release with
   `bbrelay-<version>.tar` and `SHA256SUMS`. A published asset is never
   replaced: a fix is a new version. Since the archive is reproducible, anyone

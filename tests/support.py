@@ -59,10 +59,11 @@ def python_snippet(code):
 
 
 def cli_copy(destination, version=None):
-    """A copy of the installed layout: bin/bbrelay, share/ and tools/fingerprints.py."""
+    """A copy of the files that the tools need: the CLI, share/, the tools and their inputs."""
     destination.mkdir(parents=True)
     shutil.copytree(str(REPO / "share"), str(destination / "share"))
-    for relative in ("bin/bbrelay", "tools/fingerprints.py"):
+    for relative in ("bin/bbrelay", "tools/fingerprints.py", "tools/pack.py", "LICENSE",
+                     "VERSION"):
         (destination / relative).parent.mkdir(exist_ok=True)
         shutil.copy2(str(REPO / relative), str(destination / relative))
     cli = destination / "bin" / "bbrelay"
@@ -72,6 +73,17 @@ def cli_copy(destination, version=None):
         assert text.count(old) == 1
         cli.write_text(text.replace(old, 'VERSION = "%s"\n' % version), encoding="utf-8")
     return cli
+
+
+def run_pack(root, output, code=0):
+    """Run tools/pack.py of the copy `root` into `output`."""
+    result = subprocess.run([sys.executable, "-I", str(root / "tools" / "pack.py"), "--output",
+                             str(output)], env=clean_environment(), stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode != code:
+        raise AssertionError("pack.py exited %d, not %d: %s%s"
+                             % (result.returncode, code, result.stdout, result.stderr))
+    return result
 
 
 def run_fingerprints(cli):

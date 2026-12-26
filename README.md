@@ -21,6 +21,51 @@ are the ones available so far.
   container bind mount.
 - On Linux, `wait` uses inotify. Elsewhere it scans the board.
 
+## Installation
+
+### From a release
+
+Each release is a tag `v<version>` with one archive, `bbrelay-<version>.tar`,
+and its `SHA256SUMS`. The archive holds only `LICENSE`, `bin/bbrelay` and the
+role skills, below `bbrelay-<version>/`. Download both files, check the
+archive, extract it, and put its `bin/` on `PATH`:
+
+```bash
+base=https://github.com/yarilc/bbrelay/releases/download/v0.1.0
+curl -fLO "$base/bbrelay-0.1.0.tar"
+curl -fLO "$base/SHA256SUMS"
+sha256sum -c SHA256SUMS
+mkdir -p ~/.local/opt ~/.local/bin
+tar -xf bbrelay-0.1.0.tar -C ~/.local/opt
+ln -s ~/.local/opt/bbrelay-0.1.0/bin/bbrelay ~/.local/bin/bbrelay
+bbrelay --version
+```
+
+On macOS, check the archive with `shasum -a 256 -c SHA256SUMS`. Keep the
+extracted folder whole: the CLI finds its skills in `share/bbrelay/skills/`
+next to the folder of the resolved `bin/bbrelay`, so a link to it works and
+a lone copy of the file does not. The archive is reproducible, so anyone can
+check a release by packing its tag (see "Releasing").
+
+In the Hull sandboxes, the `bbrelay-toolchain` kit installs a pinned release
+in the same way.
+
+### From a checkout
+
+Clone the repository and put its `bin/` on `PATH`, or link `bin/bbrelay`
+from a folder on `PATH`. A checkout behaves like an extracted release.
+
+### Removal
+
+In each workspace, between units:
+
+1. Run `bbrelay skills remove` at the workspace root. It deletes the role
+   skill copies that bbrelay wrote, and reports any modified copy, which
+   it keeps.
+2. Remove `.bbrelay/`.
+
+Then remove the link or the `PATH` entry, and the extracted folder.
+
 ## Quick start
 
 Create the board and install the role skills at the workspace root:
@@ -419,7 +464,7 @@ To update or roll back bbrelay:
 
 1. Wait until no assignment is open: `bbrelay status` shows the turn as the
    coordinator's.
-2. Install the other release.
+2. Install the other release, as in "Installation" above.
 3. Remove `.bbrelay/` at the workspace root and run `bbrelay init` there.
    `init` also updates the role skills that changed in the new release.
 4. Let each session join its role again, and queue the open units again.
@@ -442,6 +487,27 @@ starts a new board.
 
 Run the tests from the repository root with `python3 -m unittest`. See
 `AGENTS.md` for the contributor guidelines.
+
+## Releasing
+
+For maintainers:
+
+1. Update `VERSION`, the `VERSION` constant in `bin/bbrelay` and
+   `CHANGELOG.md`.
+2. Run `python3 -I tools/fingerprints.py`, which adds the fingerprints of the
+   current role skills to the CLI, so that later releases recognize their
+   copies.
+3. Run the suite with `python3 -m unittest`, and commit on `main`.
+4. Run `python3 -I tools/pack.py`. It writes `dist/bbrelay-<version>.tar`
+   and `dist/SHA256SUMS`, and refuses when `VERSION` and the CLI's version
+   differ or when a role skill file has no fingerprint.
+5. Tag `v<version>` on `main`.
+6. Publish a GitHub release for the tag with the archive and `SHA256SUMS`.
+
+A published asset is never replaced: a fix is a new version. The archive
+depends only on the commit: its entries are sorted, with `mtime` 0, owner 0
+and fixed modes. Running `tools/pack.py` on the tag gives the published
+SHA-256 again.
 
 ## License
 

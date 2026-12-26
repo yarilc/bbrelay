@@ -1,4 +1,4 @@
-"""Tasks 2.6, 3.3, 5.6 and 6.7: the README matches the CLI.
+"""Tasks 2.6, 3.3, 5.6, 6.7 and 7.3: the README matches the CLI.
 
 Every `bbrelay <command>` that the README shows in code must exist in
 `bbrelay --help`, every option shown with it must exist in that command's
@@ -91,6 +91,25 @@ class ReadmeTest(BoardTestCase):
         for name in sorted({name for names in bbrelay.OPENSPEC_SKILLS.values()
                             for name in names}):
             self.assertIn("`%s`" % name, text)
+
+    def test_release_names_match_version(self):
+        version = (REPO / "VERSION").read_text(encoding="utf-8").strip()
+        archives = re.findall(r"bbrelay-([0-9][0-9A-Za-z.+-]*?)\.tar\b", self.readme)
+        tags = re.findall(r"/download/v([0-9][0-9A-Za-z.+-]*)", self.readme)
+        folders = re.findall(r"opt/bbrelay-([0-9][0-9A-Za-z.+-]*?)/", self.readme)
+        self.assertTrue(archives and tags and folders)
+        self.assertEqual(set(archives + tags + folders), {version})
+        text = " ".join(self.section("## Installation").split())
+        self.assertIn("sha256sum -c SHA256SUMS", text)
+        self.assertIn("bbrelay skills remove", text)
+        releasing = " ".join(self.section("## Releasing").split())
+        for step in ("`VERSION`", "`CHANGELOG.md`", "python3 -I tools/fingerprints.py",
+                     "python3 -m unittest", "python3 -I tools/pack.py", "Tag `v<version>`",
+                     "`SHA256SUMS`", "A published asset is never replaced"):
+            self.assertIn(step, releasing)
+        upgrades = " ".join(self.section("## Upgrades").split())
+        self.assertIn("Remove `.bbrelay/` at the workspace root and run `bbrelay init` there",
+                      upgrades)
 
     def test_exit_codes_match_the_cli(self):
         documented = EXIT_ROW.findall(self.readme)

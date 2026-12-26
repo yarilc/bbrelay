@@ -5,7 +5,8 @@ import shutil
 import tarfile
 import unittest
 
-from .support import BIN, REPO, BoardTestCase, bbrelay, cli_copy
+from .support import (BIN, REPO, BoardTestCase, bbrelay, cli_copy, run_fingerprints,
+                      run_pack)
 
 EDITED = b"\nA line that only this copy has.\n"
 
@@ -34,22 +35,18 @@ class SkillPathsTest(BoardTestCase):
         self.assertInstalled(REPO / "share" / "bbrelay" / "skills")
 
     def test_from_an_extracted_release(self):
-        source = self.edited_copy("source").parent.parent
-        archive = self.temporary / ("bbrelay-%s.tar" % bbrelay.VERSION)
+        cli = self.edited_copy("source")
+        run_fingerprints(cli)
+        output = self.temporary / "dist"
+        run_pack(cli.parent.parent, output)
         prefix = "bbrelay-%s" % bbrelay.VERSION
-        with tarfile.open(str(archive), "w") as tar:
-            tar.add(str(REPO / "LICENSE"), arcname=prefix + "/LICENSE")
-            tar.add(str(source / "bin"), arcname=prefix + "/bin")
-            tar.add(str(source / "share"), arcname=prefix + "/share")
         extracted = self.temporary / "opt"
-        with tarfile.open(str(archive)) as tar:
-            for member in tar.getmembers():
-                self.assertTrue(member.name.startswith(prefix + "/"), member.name)
+        with tarfile.open(str(output / (prefix + ".tar"))) as tar:
             if hasattr(tarfile, "data_filter"):
                 tar.extractall(str(extracted), filter="data")
             else:
                 tar.extractall(str(extracted))
-        shutil.rmtree(str(source))
+        shutil.rmtree(str(cli.parent.parent))
         home = extracted / prefix
         result = self.run_cli("init", cli=home / "bin" / "bbrelay")
         self.assertExit(result, 0)

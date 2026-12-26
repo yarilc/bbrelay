@@ -5,6 +5,35 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 7: release archive (2026-12-26)
+
+- `tests/test_pack.py` (task 7.1) covers "Release archive layout",
+  "Deterministic release archive" and "Version checks before packing". It
+  checks the entries, modes, owners and `mtime` through `tarfile`, the
+  `SHA256SUMS` line, and that GNU `tar -tvf` lists and extracts the archive
+  without a warning. Two checkouts give the same bytes: the second is
+  written in reverse order, with other modes and timestamps, and
+  `bin/bbrelay` at `0644`. The refusals of a version mismatch, a skill
+  without fingerprint and CRLF line endings write nothing.
+- `tests/test_skill_paths.py` now builds its extracted release with
+  `tools/pack.py`.
+- `tests/test_readme.py` (task 7.3) checks the installation and releasing
+  sections, and that every archive name, tag and folder in the README
+  matches `VERSION`.
+
+Same environment as the entries below, with GNU tar 1.34 on the host and
+in the Rocky Linux 9 image. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 83 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait`, `test_cycle` | 38 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 204 tests, OK, 19 skipped |
+
+The 19 skipped tests are the ones that need git, as in group 5.
+
 ### Group 6: role skills (2026-12-26)
 
 - `tests/test_skills.py` (task 6.1) reads the five skills. It checks the
