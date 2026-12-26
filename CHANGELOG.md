@@ -6,6 +6,19 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `bbrelay log` without `--unit` prints the board log: the board header, a
+  line for each unit in queue order and every message in order with its unit
+  or `-`, including `leave` and `release`.
+- `bbrelay log --follow` (`-f`) follows a unit's history until the unit is
+  archived or abandoned, or at once when it already is, and follows the
+  board's new messages and newly queued units until `Ctrl-C`. Lines are
+  flushed as printed, within one second with inotify and five seconds
+  otherwise; a removed or replaced board or another version or format is
+  refused with exit code 2, a closed output ends with code 0, and `Ctrl-C`
+  exits with code 130.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

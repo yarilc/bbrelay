@@ -1796,48 +1796,177 @@ def command_unit_abandon(arguments):
     return operator_unit_event(arguments, "abandon")
 
 
-def command_log(arguments):
-    board = find_board()
-    state = derive(board)
-    unit = state.unit_by_name.get(arguments.unit)
+def log_detail(message):
+    kind = message.kind
+    if kind == "assign":
+        detail = "to the %s" % message.get("to")
+        if message.get("deadline"):
+            detail += ", due at %s" % message.get("deadline")
+    elif kind == "report":
+        detail = message.get("outcome", "?")
+        commits = decode_commits(message.get("commits"))
+        if commits:
+            detail += ", commits " + ", ".join(
+                "%s %s" % (name, commit) for name, commit in sorted(commits.items()))
+    elif kind == "revoke":
+        detail = "the %s's assignment %s" % (message.get("to"), message.get("assignment"))
+    elif kind == "release":
+        detail = "the %s role" % message.get("role")
+    else:
+        detail = ""
+    return detail
+
+
+def log_line(message, ignored, unit=None):
+    detail = log_detail(message)
+    if message.number in ignored:
+        detail += " (ignored: %s)" % ignored[message.number]
+    detail = detail.strip()
     if unit is None:
-        raise Refusal("no unit named %r is on the board" % arguments.unit)
-    print("Unit %s: %s; queued %s; repositories %s; base %s; %s." % (
+        return "%s  %s  %-11s  %-7s  %s" % (
+            message.label, message.get("time"), message.sender, message.kind, detail)
+    return "%s  %s  %-11s  %-7s  %-11s  %s" % (
+        message.label, message.get("time"), message.sender, message.kind, unit, detail)
+
+
+def log_unit_header(unit):
+    return "Unit %s: %s; queued %s; repositories %s; base %s; %s." % (
         unit.name, unit.status, unit.spec.get("added", "at an unknown time"),
         ", ".join(unit.repos) if unit.repos else "none", unit.base,
-        "planned" if unit.planned else "to be planned"))
-    ignored = {message.number: reason for message, reason in state.ignored}
-    for message in unit.history:
-        kind = message.kind
-        if kind == "assign":
-            detail = "to the %s" % message.get("to")
-            if message.get("deadline"):
-                detail += ", due at %s" % message.get("deadline")
-        elif kind == "report":
-            detail = message.get("outcome", "?")
-            commits = decode_commits(message.get("commits"))
-            if commits:
-                detail += ", commits " + ", ".join(
-                    "%s %s" % (name, commit) for name, commit in sorted(commits.items()))
-        elif kind == "revoke":
-            detail = "the %s's assignment %s" % (message.get("to"), message.get("assignment"))
-        else:
-            detail = ""
-        if message.number in ignored:
-            detail += " (ignored: %s)" % ignored[message.number]
-        print("%s  %s  %-11s  %-7s  %s" % (message.label, message.get("time"), message.sender,
-                                          kind, detail.strip()))
-    return EXIT_OK
+        "planned" if unit.planned else "to be planned")
+
+
+def log_unit_names(state):
+    names = {}
+    for unit in state.units:
+        for message in unit.history:
+            names[message.number] = unit.name
+    return names
+
+
+def print_board_log(board, state, ignored, flush=False):
+    print("Board: %s (format %d)" % (board.dir, BOARD_FORMAT), flush=flush)
+    if state.units:
+        for unit in state.units:
+            print(log_unit_header(unit), flush=flush)
+    else:
+        print("Units: none", flush=flush)
+    names = log_unit_names(state)
+    for message in state.messages:
+        print(log_line(message, ignored, names.get(message.number, "-")), flush=flush)
+
+
+def board_identity(board):
+    try:
+        info = board.board_json.stat()
+    except OSError:
+        raise Refusal("the board at %s was removed while following" % board.dir)
+    return (info.st_dev, info.st_ino)
+
+
+def check_follow_board(board, identity):
+    try:
+        info = board.board_json.stat()
+    except OSError:
+        raise Refusal("the board at %s was removed while following" % board.dir)
+    check_board(board)
+    if (info.st_dev, info.st_ino) != identity:
+        raise Refusal("the board at %s was replaced while following" % board.dir)
+
+
+def derive_follow(board):
+    try:
+        return derive(board)
+    except OSError:
+        raise Refusal("the board at %s was removed while following" % board.dir)
+
+
+def follow_unit_log(board, unit_name, identity, watcher, last_message):
+    while True:
+        watcher.wait(SCAN_INTERVAL)
+        check_follow_board(board, identity)
+        state = derive_follow(board)
+        unit = state.unit_by_name.get(unit_name)
+        if unit is None:
+            raise Refusal("no unit named %r is on the board" % unit_name)
+        ignored = {message.number: reason for message, reason in state.ignored}
+        for message in unit.history:
+            if message.number > last_message:
+                print(log_line(message, ignored), flush=True)
+                last_message = message.number
+        if unit.status in ("archived", "abandoned"):
+            return EXIT_OK
+
+
+def follow_board_log(board, identity, watcher, last_message, last_unit):
+    while True:
+        watcher.wait(SCAN_INTERVAL)
+        check_follow_board(board, identity)
+        state = derive_follow(board)
+        ignored = {message.number: reason for message, reason in state.ignored}
+        names = log_unit_names(state)
+        for message in state.messages:
+            if message.number > last_message:
+                print(log_line(message, ignored, names.get(message.number, "-")), flush=True)
+                last_message = message.number
+        for unit in state.units:
+            if unit.number > last_unit:
+                print(log_unit_header(unit), flush=True)
+                last_unit = unit.number
+
+
+def log_command(arguments):
+    board = find_board()
+    watcher = None
+    try:
+        identity = None
+        if arguments.follow:
+            identity = board_identity(board)
+            directories = ((board.log,) if arguments.unit is not None
+                           else (board.log, board.units))
+            watcher = Watcher(*directories)
+        state = derive_follow(board) if arguments.follow else derive(board)
+        ignored = {message.number: reason for message, reason in state.ignored}
+        if arguments.unit is None:
+            print_board_log(board, state, ignored, flush=arguments.follow)
+            if not arguments.follow:
+                return EXIT_OK
+            last_message = max((message.number for message in state.messages), default=0)
+            last_unit = max((unit.number for unit in state.units), default=0)
+            return follow_board_log(board, identity, watcher, last_message, last_unit)
+        unit = state.unit_by_name.get(arguments.unit)
+        if unit is None:
+            raise Refusal("no unit named %r is on the board" % arguments.unit)
+        print(log_unit_header(unit), flush=arguments.follow)
+        for message in unit.history:
+            print(log_line(message, ignored), flush=arguments.follow)
+        if not arguments.follow:
+            return EXIT_OK
+        if unit.status in ("archived", "abandoned"):
+            return EXIT_OK
+        last_message = max((message.number for message in unit.history), default=0)
+        return follow_unit_log(board, arguments.unit, identity, watcher, last_message)
+    finally:
+        if watcher is not None:
+            watcher.close()
+
+
+def command_log(arguments):
+    try:
+        return log_command(arguments)
+    except BrokenPipeError:
+        sys.stdout = open(os.devnull, "w")
+        return EXIT_OK
 
 
 class Watcher:
-    """Wake on new files in a directory: inotify through ctypes, else sleep."""
+    """Wake on new files in directories: inotify through ctypes, else sleep."""
 
     IN_CLOSE_WRITE = 0x00000008
     IN_MOVED_TO = 0x00000080
     IN_CREATE = 0x00000100
 
-    def __init__(self, directory):
+    def __init__(self, *directories):
         self.descriptor = None
         if os.environ.get("BBRELAY_NO_INOTIFY") or not sys.platform.startswith("linux"):
             return
@@ -1852,9 +1981,10 @@ class Watcher:
         if descriptor < 0:
             return
         mask = self.IN_CLOSE_WRITE | self.IN_MOVED_TO | self.IN_CREATE
-        if add_watch(descriptor, os.fsencode(str(directory)), mask) < 0:
-            os.close(descriptor)
-            return
+        for directory in directories:
+            if add_watch(descriptor, os.fsencode(str(directory)), mask) < 0:
+                os.close(descriptor)
+                return
         os.set_blocking(descriptor, False)
         os.set_inheritable(descriptor, False)
         self.descriptor = descriptor
@@ -2124,8 +2254,11 @@ def build_parser():
     sub.add_argument("--file", metavar="NOTE",
                      help="an optional note, a Markdown file, or - for standard input")
 
-    sub = add("log", command_log, "print the history of a unit")
-    sub.add_argument("--unit", required=True, metavar="NAME", help="the unit name")
+    sub = add("log", command_log, "print a unit's history or the whole board's log")
+    sub.add_argument("--unit", metavar="NAME", help="the unit name; omit it for the board log")
+    sub.add_argument("-f", "--follow", action="store_true",
+                     help="follow new lines until the unit is archived or abandoned, or "
+                          "until Ctrl-C")
 
     skills = add("skills", None, "show or remove the role skill copies in the workspace")
     skill_commands = skills.add_subparsers(dest="skills_command", metavar="<skills command>")

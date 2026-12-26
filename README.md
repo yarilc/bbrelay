@@ -311,10 +311,34 @@ Closes the open assignment, for example after its deadline, and gives the
 turn back to the coordinator. A later report for that assignment is
 refused, also after the coordinator assigns the same role again.
 
-### `bbrelay log --unit <name>`
+### `bbrelay log [--unit <name>] [--follow]`
 
-Prints every message of a unit in order: its number, time, sender, kind,
-outcome and the commits that each runner report recorded.
+Without `--unit`, prints the board log: a `Board: <path> (format N)` line,
+one `Unit <name>: ...` line for each unit in queue order (or `Units: none`),
+then every message in the log in order, `leave` and `release` included. Each
+message line carries the same fields as a unit history line plus the
+message's unit after the kind, or `-` when it has none; a report without a
+`unit` header still names the unit of its assignment.
+
+With `--unit <name>`, prints that unit's header and every message of the unit
+in order: its number, time, sender, kind, outcome and the commits that each
+runner report recorded. An unknown unit is refused with exit code 2.
+
+With `--follow` (or `-f`), `bbrelay log` prints the same lines, flushing each
+as it is printed, and then streams new lines until it ends:
+- With `--unit <name>`, prints each new message of the unit, skips messages
+  of other units, `leave` and `release`, and exits with code 0 once the unit
+  is archived or abandoned; on an already archived or abandoned unit it
+  prints the same lines as `bbrelay log --unit <name>` and exits with code 0
+  at once.
+- Without `--unit`, prints each new message and each newly queued unit until
+  `Ctrl-C`, which exits with code 130 without a traceback.
+- Each new line appears within one second when inotify reports the write, and
+  within five seconds otherwise; without inotify it scans every two seconds.
+- If the board is removed or replaced, or names another version or format,
+  the follow exits with code 2 and prints one `bbrelay:` message on standard
+  error. When the reader closes its standard output, the follow exits with
+  code 0 and writes nothing on standard error.
 
 ### `bbrelay unit resume <name>` and `bbrelay unit abandon <name>`
 

@@ -1,11 +1,21 @@
 """Task 2.3: message publication with link() and the header format."""
 
 import json
+import os
+import queue
+import shutil
+import signal
 import subprocess
+import sys
+import threading
 import time
 import unittest
 
-from .support import BoardTestCase, bbrelay, python_snippet
+from .support import (
+    BIN, BoardTestCase, GroupTestCase, bbrelay, clean_environment, python_snippet,
+)
+
+LINUX = sys.platform.startswith("linux")
 
 ITERATIONS = 200
 
@@ -178,6 +188,457 @@ class HeaderFormatTest(BoardTestCase):
                 bbrelay.render_message([("kind", "leave"), ("note", value)])
         with self.assertRaises(ValueError):
             bbrelay.render_message([("Bad Key", "x")])
+
+
+class WatcherTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+
+    @unittest.skipUnless(LINUX, "inotify exists only on Linux")
+    def test_watcher_on_two_directories_wakes_for_either(self):
+        watcher = bbrelay.Watcher(self.board.log, self.board.units)
+        self.addCleanup(watcher.close)
+        self.assertTrue(watcher.active, "inotify is not available")
+        for index, directory in enumerate((self.board.log, self.board.units)):
+            (directory / ("probe-%d.tmp" % index)).write_text("probe\n", encoding="utf-8")
+            started = time.monotonic()
+            watcher.wait(5)
+            self.assertLess(time.monotonic() - started, 1.0,
+                            "watcher did not wake for %s" % directory.name)
+
+    @unittest.skipUnless(LINUX, "inotify exists only on Linux")
+    def test_watcher_falls_back_to_sleep_when_a_watch_fails(self):
+        watcher = bbrelay.Watcher(self.board.log, self.board.units / "missing")
+        self.addCleanup(watcher.close)
+        self.assertFalse(watcher.active)
+        started = time.monotonic()
+        watcher.wait(0.1)
+        self.assertGreaterEqual(time.monotonic() - started, 0.08)
+
+
+class BoardLogTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+
+    def test_empty_board_log_names_the_board_and_no_units(self):
+        result = self.run_cli("log")
+        self.assertExit(result, 0)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout.splitlines(), [
+            "Board: %s (format %d)" % (self.board.dir, bbrelay.BOARD_FORMAT),
+            "Units: none",
+        ])
+
+    def test_board_log_lists_units_and_every_message(self):
+        self.add_unit("add-foo", 1)
+        self.add_unit("add-bar", 2)
+        self.publish("assign", "coordinator", "Archive it.\n", to="archiver", unit="add-foo")
+        self.report("archiver", "done", 1, unit="add-foo")
+        self.assign("planner", unit="add-bar")
+        self.publish("report", "planner", "Planned.\n", outcome="done", assignment="000003")
+        self.publish("leave", "runner", harness="claude-code")
+        self.publish("release", "operator", role="runner", harness="claude-code")
+        result = self.run_cli("log")
+        self.assertExit(result, 0)
+        self.assertEqual(result.stderr, "")
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "Board: %s (format %d)"
+                         % (self.board.dir, bbrelay.BOARD_FORMAT))
+        self.assertTrue(lines[1].startswith("Unit add-foo: archived;"), lines[1])
+        self.assertTrue(lines[2].startswith("Unit add-bar: open;"), lines[2])
+        self.assertEqual(len(lines), 9, result.stdout)
+        messages = [line.split() for line in lines[3:]]
+        self.assertEqual([fields[0] for fields in messages],
+                         ["000001", "000002", "000003", "000004", "000005", "000006"])
+        self.assertEqual([fields[2:5] for fields in messages], [
+            ["coordinator", "assign", "add-foo"],
+            ["archiver", "report", "add-foo"],
+            ["coordinator", "assign", "add-bar"],
+            ["planner", "report", "add-bar"],
+            ["runner", "leave", "-"],
+            ["operator", "release", "-"],
+        ])
+        self.assertIn("to the archiver", lines[3])
+        self.assertIn("done", lines[4])
+        self.assertIn("to the planner", lines[5])
+        self.assertEqual(len(messages[4]), 5, lines[7])
+        self.assertIn("the runner role", lines[8])
+
+    def test_board_log_marks_ignored_messages(self):
+        self.add_unit("add-foo", 1)
+        self.assign("runner")
+        self.publish("report", "planner", "Late.\n", outcome="done", unit="add-foo",
+                     assignment="000001")
+        result = self.run_cli("log")
+        self.assertExit(result, 0)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 4, result.stdout)
+        self.assertEqual(lines[3].split()[4], "add-foo")
+        self.assertIn("(ignored: report from a worker without the turn)", lines[3])
+
+
+class FollowProcess:
+    """A `bbrelay log --follow` subprocess with a timed line reader."""
+
+    def __init__(self, root, arguments, **environment):
+        self.process = subprocess.Popen(
+            [sys.executable, "-I", str(BIN), "log"] + list(arguments),
+            cwd=str(root), env=clean_environment(**environment),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.lines = queue.Queue()
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self):
+        try:
+            for line in self.process.stdout:
+                self.lines.put(line)
+        finally:
+            self.lines.put(None)
+
+    def line(self, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.stop()
+                raise AssertionError("log --follow printed no line within %g s: %s"
+                                     % (timeout, self.stderr()))
+            try:
+                line = self.lines.get(timeout=remaining)
+            except queue.Empty:
+                continue
+            if line is None:
+                code, error = self.finish()
+                raise AssertionError("log --follow exited early with code %d: %s"
+                                     % (code, error))
+            return line.rstrip("\n")
+
+    def stderr(self):
+        if self.process.poll() is None:
+            return "(still running; stderr not read)"
+        return self.process.stderr.read()
+
+    def finish(self, timeout=5.0):
+        try:
+            code = self.process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.stop()
+            raise
+        return code, self.process.stderr.read()
+
+    def stop(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=5)
+        for stream in (self.process.stdout, self.process.stderr):
+            if stream is not None and not stream.closed:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+
+class FollowMixin:
+    def start_follow(self, *arguments, **environment):
+        follow = FollowProcess(self.root, arguments, **environment)
+        self.addCleanup(follow.stop)
+        return follow
+
+    def stop_process(self, process):
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+        for stream in (process.stdout, process.stderr):
+            if stream is not None and not stream.closed:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+    def assertOneRefusalLine(self, code, error, fragment):
+        self.assertEqual(code, 2, error)
+        lines = error.splitlines()
+        self.assertEqual(len(lines), 1, error)
+        self.assertTrue(lines[0].startswith("bbrelay: "), error)
+        self.assertNotIn("Traceback", error)
+        self.assertIn(fragment, lines[0])
+        return lines[0]
+
+
+class UnitFollowTest(FollowMixin, BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+        self.add_unit("add-foo", 1)
+        self.add_unit("add-bar", 2)
+
+    def test_unit_follow_streams_new_messages_until_archive(self):
+        first = self.assign("runner", unit="add-foo", body="Fix it.\n")
+        follow = self.start_follow("--unit", "add-foo", "--follow")
+        collected = [follow.line(), follow.line()]
+        self.assertTrue(collected[0].startswith("Unit add-foo: open;"), collected[0])
+        self.assertTrue(collected[1].startswith("000001  "), collected[1])
+        runner_done = self.report("runner", "done", first, unit="add-foo")
+        collected.append(follow.line())
+        self.assertTrue(collected[-1].startswith("000002  "), collected[-1])
+        verifier_assigned = self.assign("verifier", unit="add-foo")
+        collected.append(follow.line())
+        self.assertTrue(collected[-1].startswith("000003  "), collected[-1])
+        self.assertTrue(self.report("verifier", "pass", verifier_assigned, unit="add-foo") == 4)
+        collected.append(follow.line())
+        self.assertTrue(collected[-1].startswith("000004  "), collected[-1])
+        archiver_assigned = self.assign("archiver", unit="add-foo")
+        collected.append(follow.line())
+        self.assertTrue(collected[-1].startswith("000005  "), collected[-1])
+        self.report("archiver", "done", archiver_assigned, unit="add-foo")
+        collected.append(follow.line())
+        self.assertTrue(collected[-1].startswith("000006  "), collected[-1])
+        code, error = follow.finish(5)
+        self.assertEqual((code, error), (0, ""))
+        expected = self.run_cli("log", "--unit", "add-foo")
+        self.assertExit(expected, 0)
+        self.assertEqual(collected[1:], expected.stdout.splitlines()[1:])
+        self.assertEqual(runner_done, 2)
+
+    def test_unit_follow_exits_after_abandon(self):
+        follow = self.start_follow("--unit", "add-foo", "-f")
+        header = follow.line()
+        self.assertTrue(header.startswith("Unit add-foo: open;"), header)
+        self.publish("abandon", "operator", unit="add-foo")
+        line = follow.line()
+        self.assertTrue(line.startswith("000001  "), line)
+        self.assertEqual(line.split()[2:4], ["operator", "abandon"])
+        code, error = follow.finish(5)
+        self.assertEqual((code, error), (0, ""))
+        expected = self.run_cli("log", "--unit", "add-foo")
+        self.assertEqual([line], expected.stdout.splitlines()[1:])
+
+    def test_unit_follow_already_closed_prints_history_and_exits_at_once(self):
+        self.assign("archiver", unit="add-foo")
+        self.report("archiver", "done", 1, unit="add-foo")
+        self.publish("abandon", "operator", unit="add-bar")
+        for name in ("add-foo", "add-bar"):
+            with self.subTest(unit=name):
+                expected = self.run_cli("log", "--unit", name)
+                self.assertExit(expected, 0)
+                started = time.monotonic()
+                result = self.run_cli("log", "--unit", name, "--follow", timeout=5)
+                elapsed = time.monotonic() - started
+                self.assertExit(result, 0)
+                self.assertEqual(result.stdout, expected.stdout)
+                self.assertEqual(result.stderr, "")
+                self.assertLess(elapsed, 2.0)
+
+    def test_unit_follow_skips_other_units_leave_and_release(self):
+        follow = self.start_follow("--unit", "add-foo", "--follow")
+        collected = [follow.line()]
+        self.assertTrue(collected[0].startswith("Unit add-foo: open;"), collected[0])
+        other = self.assign("planner", unit="add-bar")
+        self.report("planner", "done", other, unit="add-bar")
+        self.publish("leave", "runner", harness="claude-code")
+        self.publish("release", "operator", role="runner", harness="claude-code")
+        self.publish("abandon", "operator", unit="add-foo")
+        collected.append(follow.line())
+        self.assertTrue(collected[-1].startswith("000005  "), collected[-1])
+        self.assertEqual(collected[-1].split()[3], "abandon")
+        code, error = follow.finish(5)
+        self.assertEqual((code, error), (0, ""))
+        expected = self.run_cli("log", "--unit", "add-foo")
+        self.assertEqual(collected[1:], expected.stdout.splitlines()[1:])
+
+    def test_unknown_unit_with_follow_is_refused_without_output(self):
+        result = self.run_cli("log", "--unit", "missing", "--follow", timeout=5)
+        self.assertExit(result, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("no unit named 'missing' is on the board", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def unit_follow_latency(self, **environment):
+        follow = self.start_follow("--unit", "add-foo", "--follow", **environment)
+        header = follow.line(5)
+        self.assertTrue(header.startswith("Unit add-foo: open;"), header)
+        started = time.monotonic()
+        self.publish("assign", "coordinator", "Work.\n", to="runner", unit="add-foo")
+        line = follow.line(10)
+        elapsed = time.monotonic() - started
+        self.assertTrue(line.startswith("000001  "), line)
+        self.assertIsNone(follow.process.poll(), "follow exited before the line was read")
+        self.publish("abandon", "operator", unit="add-foo")
+        self.assertTrue(follow.line(10).startswith("000002  "))
+        code, error = follow.finish(5)
+        self.assertEqual((code, error), (0, ""))
+        return elapsed
+
+    @unittest.skipUnless(LINUX, "inotify exists only on Linux")
+    def test_unit_follow_latency_with_inotify(self):
+        self.assertTrue(bbrelay.Watcher(self.board.log).active, "inotify is not available")
+        self.assertLess(self.unit_follow_latency(), 1.0)
+
+    def test_unit_follow_latency_without_inotify(self):
+        self.assertLess(self.unit_follow_latency(BBRELAY_NO_INOTIFY="1"), 5.0)
+
+
+class BoardFollowTest(FollowMixin, GroupTestCase):
+    def message_line(self, line, number, sender, kind, unit, detail=""):
+        fields = line.split()
+        self.assertEqual(fields[0], "%06d" % number, line)
+        self.assertEqual(fields[2], sender, line)
+        self.assertEqual(fields[3], kind, line)
+        self.assertEqual(fields[4], unit, line)
+        if detail:
+            self.assertEqual(" ".join(fields[5:]), detail, line)
+        else:
+            self.assertEqual(len(fields), 5, line)
+
+    def new_unit_line(self, line, name):
+        self.assertTrue(line.startswith("Unit %s: open;" % name), line)
+        self.assertTrue(line.endswith(" planned."), line)
+
+    def step(self, follow, limit, action):
+        action()
+        started = time.monotonic()
+        line = follow.line(limit + 5)
+        self.assertLess(time.monotonic() - started, limit, line)
+        return line
+
+    def stream_activity(self, limit, **environment):
+        follow = self.start_follow("--follow", **environment)
+        self.assertEqual(follow.line(), "Board: %s (format %d)"
+                         % (self.board.dir, bbrelay.BOARD_FORMAT))
+        self.assertEqual(follow.line(), "Units: none")
+        line = self.step(follow, limit, lambda: self.unit_add("add-foo", "--planned"))
+        self.new_unit_line(line, "add-foo")
+        line = self.step(follow, limit, lambda: self.cli_assign("runner"))
+        self.message_line(line, 1, "coordinator", "assign", "add-foo", "to the runner")
+        line = self.step(follow, limit, lambda: self.cli_report("runner", "done"))
+        self.message_line(line, 2, "runner", "report", "add-foo", "done")
+        line = self.step(follow, limit, lambda: self.cli_assign("verifier"))
+        self.message_line(line, 3, "coordinator", "assign", "add-foo", "to the verifier")
+        line = self.step(follow, limit, lambda: self.cli_report("verifier", "pass"))
+        self.message_line(line, 4, "verifier", "report", "add-foo", "pass")
+        line = self.step(follow, limit, lambda: self.cli_assign("archiver"))
+        self.message_line(line, 5, "coordinator", "assign", "add-foo", "to the archiver")
+        line = self.step(follow, limit, lambda: self.cli_report("archiver", "done"))
+        self.message_line(line, 6, "archiver", "report", "add-foo", "done")
+        line = self.step(follow, limit, lambda: self.unit_add("add-bar", "--planned"))
+        self.new_unit_line(line, "add-bar")
+        line = self.step(follow, limit, lambda: self.cli_assign("runner"))
+        self.message_line(line, 7, "coordinator", "assign", "add-bar", "to the runner")
+        line = self.step(follow, limit, lambda: self.cli_report("runner", "done"))
+        self.message_line(line, 8, "runner", "report", "add-bar", "done")
+
+        def leave():
+            self.assertExit(self.as_role("runner", "leave"), 0)
+
+        line = self.step(follow, limit, leave)
+        self.message_line(line, 9, "runner", "leave", "-")
+        line = self.step(follow, limit,
+                         lambda: self.publish("release", "operator", role="planner",
+                                              harness="claude-code"))
+        self.message_line(line, 10, "operator", "release", "-", "the planner role")
+        self.assertIsNone(follow.process.poll(), "board follow ended before Ctrl-C")
+        follow.process.send_signal(signal.SIGINT)
+        code, error = follow.finish(5)
+        self.assertEqual(code, 130, error)
+        self.assertEqual(error, "")
+
+    @unittest.skipUnless(LINUX, "inotify exists only on Linux")
+    def test_board_follow_streams_activity_with_inotify(self):
+        self.assertTrue(bbrelay.Watcher(self.board.log, self.board.units).active,
+                        "inotify is not available")
+        self.stream_activity(1.0)
+
+    def test_board_follow_streams_activity_without_inotify(self):
+        self.stream_activity(5.0, BBRELAY_NO_INOTIFY="1")
+
+
+class FollowEndTest(FollowMixin, BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+        self.add_unit("add-foo", 1)
+
+    def start_board_follow(self):
+        follow = self.start_follow("--follow")
+        self.assertEqual(follow.line(), "Board: %s (format %d)"
+                         % (self.board.dir, bbrelay.BOARD_FORMAT))
+        self.assertTrue(follow.line().startswith("Unit add-foo: open;"))
+        return follow
+
+    def test_removed_board_exits_2_with_one_bbrelay_line(self):
+        follow = self.start_board_follow()
+        started = time.monotonic()
+        shutil.rmtree(str(self.board.dir))
+        code, error = follow.finish(5)
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertOneRefusalLine(code, error, str(self.board.dir))
+        self.assertIn("removed", error)
+
+    def test_replaced_board_exits_2_with_one_bbrelay_line(self):
+        follow = self.start_board_follow()
+        started = time.monotonic()
+        temporary = self.board.board_json.with_name("board.json.new")
+        temporary.write_bytes(self.board.board_json.read_bytes())
+        os.replace(str(temporary), str(self.board.board_json))
+        code, error = follow.finish(5)
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertOneRefusalLine(code, error, str(self.board.dir))
+        self.assertIn("replaced", error)
+
+    def rewrite_board(self, **changes):
+        data = json.loads(self.board.board_json.read_text(encoding="utf-8"))
+        data.update(changes)
+        temporary = self.board.board_json.with_name("board.json.new")
+        temporary.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(str(temporary), str(self.board.board_json))
+
+    def test_board_from_another_version_exits_2_with_version_refusal(self):
+        follow = self.start_board_follow()
+        started = time.monotonic()
+        self.rewrite_board(cli_version="0.0.9")
+        code, error = follow.finish(5)
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertOneRefusalLine(code, error, "bbrelay 0.0.9")
+        self.assertIn("does not upgrade boards", error)
+
+    def test_board_from_another_format_exits_2_with_version_refusal(self):
+        follow = self.start_board_follow()
+        started = time.monotonic()
+        self.rewrite_board(format=bbrelay.BOARD_FORMAT + 1)
+        code, error = follow.finish(5)
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertOneRefusalLine(code, error, "board format %d" % (bbrelay.BOARD_FORMAT + 1))
+
+    def test_reader_closing_the_pipe_exits_0_quietly(self):
+        process = subprocess.Popen(
+            [sys.executable, "-I", str(BIN), "log", "--unit", "add-foo", "--follow"],
+            cwd=str(self.root), env=clean_environment(),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop_process, process)
+        header = process.stdout.readline()
+        self.assertTrue(header.startswith("Unit add-foo: open;"), header)
+        process.stdout.close()
+        self.publish("assign", "coordinator", "Work.\n", to="runner", unit="add-foo")
+        code = process.wait(timeout=5)
+        error = process.stderr.read()
+        self.assertEqual(code, 0, error)
+        self.assertEqual(error, "")
+
+    def test_sigint_exits_130_without_traceback(self):
+        follow = self.start_follow("--follow")
+        self.assertEqual(follow.line(), "Board: %s (format %d)"
+                         % (self.board.dir, bbrelay.BOARD_FORMAT))
+        self.assertTrue(follow.line().startswith("Unit add-foo: open;"))
+        follow.process.send_signal(signal.SIGINT)
+        code, error = follow.finish(5)
+        self.assertEqual(code, 130, error)
+        self.assertEqual(error, "")
 
 
 if __name__ == "__main__":
