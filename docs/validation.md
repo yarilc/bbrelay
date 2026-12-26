@@ -3,6 +3,43 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## add-log-follow
+
+### Integration (2026-12-26)
+
+Environment: Linux `aarch64`, Python 3.11.2; test temporary directories on
+the workspace scratch mount for the change tests, and a private 0700
+directory under `/tmp` for the repository-root suite (a TMPDIR below the
+workspace root lets `test_no_board` discover the active group board at the
+workspace root). Python 3.9 check in the cached Rocky Linux 9 image
+`459155a169a0` with `--network=none --read-only`.
+
+| Check | Result |
+| --- | --- |
+| `python3 -B -m unittest -v` (repository root) | Pass: `Ran 233 tests in 110.214s`, `OK`, exit 0, 0 skipped. |
+| `openspec validate add-log-follow --strict` | Pass: `Change 'add-log-follow' is valid` (exit 0, 0 errors, 0 warnings). |
+| `python3 -X pycache_prefix=/work -m py_compile bin/bbrelay` (Python 3.9.25, image `459155a169a0`, read-only checkout) | Pass: exit 0. |
+| `git diff --check main` | Pass (exit 0). |
+| Manual `bbrelay log --unit add-foo --follow` on a temporary board under `.scratch/add-log-follow/manual/` | Pass: printed the open unit header and the assignment/report lines as published, then exited 0 after the archiver's `done` report archived the unit. |
+| Manual `bbrelay log --follow` on the same board, stopped with `SIGINT` | Pass: printed the board header, unit lines and message lines with unit column (`-` for `leave`), exited 130, stderr empty. |
+| `python3 -I -B ../hull-core/.github/scripts/privacy.py staged` | Pass (exit 0). |
+| `python3 -I -B ../hull-core/.github/scripts/privacy.py check --ref refs/heads/add-log-follow` | Pass (exit 0). |
+
+Task checks in `tests/test_log.py`: watcher on `log/` and `units/` active and
+waking for either (inotify test skipped off Linux), fallback sleep when a
+watch fails; board log with two units, a report without a `unit` header,
+`leave`, `release` and an ignored note; unit follow until archive and
+abandon, already archived and already abandoned units, skipped other
+units/`leave`/`release`, unknown unit exit 2, latency within one second with
+inotify and five seconds with `BBRELAY_NO_INOTIFY=1`; board follow of a
+`unit add`, assignments and reports on two units, a `leave` and a `release`
+with inotify and without; ending with exit 2 and one `bbrelay:` line within
+five seconds for a removed board, replaced `board.json`, another version and
+another format; reader-closed pipe exit 0 with empty stderr; `SIGINT` exit
+130 without a traceback. `tests/test_wait.py`, `tests/test_cycle.py`,
+`tests/test_readme.py` and `tests/test_fingerprints.py` pass; `VERSION` stays
+`0.1.0`, `BOARD_FORMAT` stays `1`, and the role skills are unchanged.
+
 ## add-bbrelay
 
 ### Archive (2026-12-26)
