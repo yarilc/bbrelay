@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import unittest
 
 from .support import BoardTestCase, bbrelay, clean_environment
@@ -67,26 +68,68 @@ class BoardDiscoveryTest(BoardTestCase):
         self.assertIn("bbrelay init", result.stderr)
 
 
-class BoardFormatTest(BoardTestCase):
-    def test_board_from_a_newer_release(self):
+class BoardVersionTest(BoardTestCase):
+    """Requirement "Board version compatibility": boards are never upgraded."""
+
+    COMMANDS = (("status",), ("init",), ("join", "runner", "--harness", "pi"),
+                ("leave", "--as", "coordinator:x"),
+                ("wait", "--as", "coordinator:x", "--timeout", "0"))
+
+    def setUp(self):
+        super().setUp()
         self.init_board()
         self.join("coordinator")
+        self.add_unit("add-foo", 1)
+        self.publish("release", "operator", role="planner")
+
+    def rewrite_description(self, **changes):
         description = json.loads(self.board.board_json.read_text(encoding="utf-8"))
-        description["format"] = 2
+        description.update(changes)
         # Replace the file instead of rewriting it: board.json was published
         # with link(), and on some file systems (virtiofs) a linked file whose
         # temporary name was removed cannot be opened for writing.
         replacement = self.temporary / "board.json"
         replacement.write_text(json.dumps(description), encoding="utf-8")
         os.replace(str(replacement), str(self.board.board_json))
+
+    def assertRefusedEverywhere(self, *expected):
         before = self.tree()
-        for arguments in (("status",), ("init",), ("join", "runner", "--harness", "pi"),
-                          ("wait", "--as", "coordinator:x", "--timeout", "0")):
+        for arguments in self.COMMANDS:
             result = self.run_cli(*arguments)
             self.assertExit(result, 2)
-            self.assertIn("format 2", result.stderr)
-            self.assertIn("format 1", result.stderr)
+            for text in expected + ("does not upgrade boards", "remove %s" % self.board.dir,
+                                    "`bbrelay init`", "not changed"):
+                self.assertIn(text, result.stderr, arguments)
         self.assertEqual(before, self.tree())
+
+    def test_board_from_another_release(self):
+        self.rewrite_description(cli_version="0.0.9")
+        self.assertRefusedEverywhere("bbrelay 0.0.9", "this is bbrelay %s" % bbrelay.VERSION)
+
+    def test_board_without_a_recorded_version(self):
+        self.rewrite_description(cli_version=None)
+        self.assertRefusedEverywhere("an unknown bbrelay version")
+
+    def test_board_in_another_format(self):
+        self.rewrite_description(format=2)
+        self.assertRefusedEverywhere("board format 2", "board format %d" % bbrelay.BOARD_FORMAT)
+
+    def test_init_on_a_board_from_another_release(self):
+        self.rewrite_description(cli_version="0.2.0")
+        before = self.tree()
+        self.assertTrue(any(name.startswith("roles/") for name in before))
+        self.assertTrue(any(name.startswith("units/") for name in before))
+        self.assertTrue(any(name.startswith("log/") for name in before))
+        result = self.run_cli("init")
+        self.assertExit(result, 2)
+        self.assertEqual(before, self.tree())
+
+    def test_new_board_after_removal(self):
+        self.rewrite_description(cli_version="0.0.9")
+        shutil.rmtree(str(self.board.dir))
+        self.init_board()
+        self.assertExit(self.run_cli("status"), 0)
+        self.join("coordinator", harness="pi")
 
 
 if __name__ == "__main__":

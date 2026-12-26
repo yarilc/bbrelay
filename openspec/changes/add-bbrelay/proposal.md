@@ -70,9 +70,10 @@ the separate kit `bbrelay-toolchain`, which pins each release.
 
 ### New Capabilities
 
-- `bbrelay-board`: the workspace board, its format version, role registration
-  and release, session tokens and heartbeats, the single turn token, the
-  immutable message log, the blocking wait and its per-harness instructions.
+- `bbrelay-board`: the workspace board, which is transient and never
+  upgraded, role registration and release, session tokens and heartbeats, the
+  single turn token, the immutable message log, the blocking wait and its
+  per-harness instructions.
 - `bbrelay-cycle`: units of work and their queue, the enforced transitions
   between roles, report outcomes, the round limit, deadlines, revocation and
   the Git state checked at each handover.

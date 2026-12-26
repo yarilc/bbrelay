@@ -25,7 +25,6 @@ VERSION = "0.1.0"
 
 BOARD_DIR = ".bbrelay"
 BOARD_FORMAT = 1
-SUPPORTED_FORMATS = (1,)
 MESSAGE_FORMAT = "1"
 
 ROLES = ("coordinator", "planner", "runner", "verifier", "archiver")
@@ -162,24 +161,35 @@ class Board:
         return self.roles / (role + ".alive")
 
 
-def read_board_format(board):
+def read_board_description(board):
     try:
         data = json.loads(board.board_json.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise Refusal("cannot read %s: %s" % (board.board_json, error))
     if not isinstance(data, dict):
         raise Refusal("%s is not a board description" % board.board_json)
-    return data.get("format")
+    return data
 
 
-def check_format(board):
-    found = read_board_format(board)
-    if found not in SUPPORTED_FORMATS:
-        supported = ", ".join(str(item) for item in SUPPORTED_FORMATS)
-        raise Refusal(
-            "the board at %s has format %s, and bbrelay %s supports format %s. "
-            "Use a bbrelay release that supports format %s; the board was not changed."
-            % (board.dir, found, VERSION, supported, found))
+def check_board(board):
+    """Refuse a board from another CLI version or format (design D15).
+
+    Board data is transient: bbrelay never upgrades a board, so the only
+    supported board is one that this exact version created.
+    """
+    data = read_board_description(board)
+    found_format = data.get("format")
+    found_version = data.get("cli_version")
+    if found_format == BOARD_FORMAT and found_version == VERSION:
+        return
+    creator = "bbrelay %s" % found_version if found_version else "an unknown bbrelay version"
+    raise Refusal(
+        "the board at %s was created by %s (board format %s), and this is bbrelay %s "
+        "(board format %d). bbrelay does not upgrade boards, whose data is transient. To start "
+        "a new board, between units, remove %s and run `bbrelay init` in %s; the sessions then "
+        "join again. The board was not changed."
+        % (board.dir, creator, found_format if found_format is not None else "unknown",
+           VERSION, BOARD_FORMAT, board.dir, board.root))
 
 
 def find_board():
@@ -199,7 +209,7 @@ def find_board():
         if board is None:
             raise Refusal("no board found from %s upwards. Run `bbrelay init` at the "
                           "workspace root, or set BBRELAY_ROOT." % start)
-    check_format(board)
+    check_board(board)
     for directory in (board.roles, board.units, board.log, board.tmp):
         if not directory.is_dir():
             raise Refusal("the board at %s is incomplete: %s is missing. Run `bbrelay init` "
@@ -725,7 +735,7 @@ def remove_registration(board, role):
 def command_init(arguments):
     board = Board(Path.cwd())
     if board.board_json.is_file():
-        check_format(board)
+        check_board(board)
         created = False
     else:
         created = True

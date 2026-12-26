@@ -239,7 +239,9 @@ when the tool and the kit were still one repository. D14 and D17 came with the
 split into this repository and `bbrelay-toolchain`, and were confirmed in the
 review of the split. The operator revised D10 on 2026-12-26, and the same day
 approved the Q1 results: the D7 profile values and timeouts, and the Codex
-metadata file of D13. Each decision is marked **Confirmed**.
+metadata file of D13. Also on 2026-12-26, the operator replaced D15: board
+data is transient, and boards are not upgraded. Each decision is marked
+**Confirmed**.
 
 ### D1. One Python file, standard library only (Confirmed)
 
@@ -610,14 +612,27 @@ same.
   tag gives the same check without them, and continuous integration is out of
   scope for now.
 
-### D15. Format and version compatibility (Confirmed)
+### D15. Boards are transient and are not upgraded (Confirmed)
 
-- `board.json` records the format. A CLI refuses a board in a format it
-  cannot read.
-- Within one major version, a format change must ship with a migration in
-  `init`, which runs only while no turn is open. The installed CLI can change
-  under running sessions (a Hull toolchain update reaches them live), so the
-  old CLI may already be gone when the new one meets the board.
+- A board holds only the coordination state of one group: registrations, the
+  unit queue and the log. The work itself lives in the Git repositories, so a
+  lost board loses no work.
+- `board.json` records the board format and the version of the CLI that
+  created it. Every command, `init` included, refuses a board from another
+  CLI version with exit code 2, names both versions and leaves it unchanged.
+- bbrelay does not migrate boards. After any update or rollback, the operator
+  removes `.bbrelay/` and runs `bbrelay init`; the sessions join again and the
+  coordinator queues the open units again. The refusal names these steps.
+- A Hull toolchain update reaches running sessions live, and their next
+  command is refused. Update bbrelay between units, with no assignment open.
+
+- **Alternative: migrations in `init` within one major version** (the former
+  rule). Rejected: the data is transient, and every format change would need
+  a migration and its tests.
+- **Alternative: refuse only another board format.** Rejected: the CLI
+  derives the turn and the frontier from the log by its own rules (D4, D10),
+  so a newer CLI could read an older log of the same format and derive
+  another state.
 
 ### D16. Tests (Confirmed)
 
@@ -717,13 +732,21 @@ The tool lives in this repository, `bbrelay`; the Hull kit lives in
 - [Clock skew between the host and the containers affects heartbeat ages.]
   Accepted: ages are only shown to the operator, and deadlines are measured
   by the coordinator's own session clock.
+- [An update of bbrelay under a running group refuses its board.] Accepted:
+  board data is transient (D15). The refusal names the steps to start a new
+  board, and the documentation says to update between units.
 
 ## Migration Plan
 
 This is a new tool, so nothing needs migrating.
 
+- **Upgrade:** between units, with no assignment open, install the new
+  release, remove `.bbrelay/` and run `bbrelay init`. The sessions join again
+  and the coordinator queues the open units again. Boards are not upgraded
+  (D15).
 - **Roll back:** install the previous release. In the Hull wrappers, register
-  the previous `bbrelay-toolchain` recipe again.
+  the previous `bbrelay-toolchain` recipe again. Then start a new board, as
+  for an upgrade.
 - **Remove the skills:** run `bbrelay skills remove`.
 - **Remove a board:** delete `.bbrelay/` while no session is registered.
 

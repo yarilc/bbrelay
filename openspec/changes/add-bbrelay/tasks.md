@@ -12,7 +12,7 @@
   - `--version` prints `VERSION`;
   - an unknown command exits `2`;
   - a planted `json.py` in the current directory is not imported (requirement "Isolated execution").
-- [x] 2.2 Implement `init`, board discovery through `BBRELAY_ROOT` or the upward search, and the format check (design D2, D15). Verify with `tests/test_board.py` that the requirements "Board creation", "Board discovery" and "Board format compatibility" behave as their scenarios state, including a second `init` that leaves an existing board unchanged.
+- [x] 2.2 Implement `init`, board discovery through `BBRELAY_ROOT` or the upward search, and the check of the board's format and CLI version (design D2, D15). Document the check and the steps to start a new board in `README.md`. Verify with `tests/test_board.py` that the requirements "Board creation", "Board discovery" and "Board version compatibility" behave as their scenarios state, including a second `init` that leaves an existing board unchanged, and a board from another CLI version refused by `init` and by the other commands.
 - [x] 2.3 Implement message publication with `link()` and the header format (design D3). Verify with `tests/test_log.py`:
   - a race test with two processes and 200 iterations gives exactly one complete message per number;
   - a reader never sees a partial message;
@@ -98,7 +98,7 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
   - `tarfile` and GNU `tar -tvf` list the expected entries;
   - a version mismatch and a skill without fingerprint exit nonzero and write no archive.
 - [ ] 7.2 Verify the scenario "Two hosts, one archive": pack the same commit in this session and in a second container image with another Python (the Python 3.9 image of 8.2), and compare the SHA-256. Record both in `docs/validation.md`.
-- [ ] 7.3 Document in `README.md` the installation from a release (download, `SHA256SUMS` check, extraction, `PATH`), use from a checkout, upgrade and removal. Add a maintainer section on releasing: update `VERSION`, `CHANGELOG.md` and the CLI version, run `tools/fingerprints.py`, run the suite, pack, tag `v<version>`, and publish the archive with `SHA256SUMS`; a published asset is never replaced. Verify with `tests/test_readme.py`, including the archive name that matches `VERSION`.
+- [ ] 7.3 Document in `README.md` the installation from a release (download, `SHA256SUMS` check, extraction, `PATH`), use from a checkout, the upgrade, which starts from a new board (design D15), and removal. Add a maintainer section on releasing: update `VERSION`, `CHANGELOG.md` and the CLI version, run `tools/fingerprints.py`, run the suite, pack, tag `v<version>`, and publish the archive with `SHA256SUMS`; a published asset is never replaced. Verify with `tests/test_readme.py`, including the archive name that matches `VERSION`.
 
 ## 8. Integration
 

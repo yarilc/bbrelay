@@ -5,6 +5,26 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Task 2.2 again: board version check (2026-12-26)
+
+The operator replaced design D15 on 2026-12-26: boards are transient and are
+not upgraded. Every command, `init` included, now refuses a board that
+another CLI version or another board format created, and names the steps to
+start a new board. `tests/test_board.py` covers the scenarios of "Board
+version compatibility", and a new board after the old one is removed.
+
+Same environment as the entry below. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme` | 21 tests, OK |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait` | 17 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 58 tests, OK, none skipped |
+
+The check does not touch `wait` or publication, so the cross-container
+latency of task 3.2 was not measured again.
+
 ### Groups 2 and 3: board core and blocking wait (2026-12-26)
 
 Environment:
@@ -64,10 +84,10 @@ format show. A minimal reproduction:
    the same write succeeds.
 
 The CLI never rewrites a file that it published: messages, registrations and
-`board.json` are written once. The failing test rewrote `board.json` in place
-to simulate a newer board format. It now replaces the file with
-`os.replace()`. A future format migration in `init` (design D15) must
-replace `board.json` in the same way, not rewrite it.
+`board.json` are written once, and bbrelay does not upgrade boards (design
+D15), so no command rewrites `board.json`. The failing test rewrote
+`board.json` in place to simulate a newer board format. It now replaces the
+file with `os.replace()`.
 
 ### Group 1: repository scaffolding (2026-12-26)
 

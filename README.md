@@ -73,13 +73,14 @@ body. Its first line is `bbrelay: 1`.
 
 Commands other than `init` find the board through the `BBRELAY_ROOT`
 environment variable, which names the workspace root, or else by walking up
-from the current directory. They refuse a board whose format they cannot
-read, and leave it unchanged.
+from the current directory. Every command, `init` included, refuses a board
+that another bbrelay version created, and leaves it unchanged: see
+"Upgrades" below.
 
 ### `bbrelay init`
 
 Creates `.bbrelay/` in the current directory. Run it from the workspace
-root. On an existing board it changes nothing.
+root. On an existing board of the same bbrelay version it changes nothing.
 
 ### `bbrelay join <role> [--harness <id>]`
 
@@ -136,6 +137,25 @@ always safe. It wakes the model only when there is something to do:
   with code 3: run the same command again.
 - When the session's registration is released while it waits, `wait`
   refuses with exit code 2.
+
+## Upgrades
+
+Board data is transient, and bbrelay does not upgrade boards. `board.json`
+records the bbrelay version that created the board, and every other version
+refuses it with exit code 2. The work itself lives in the Git repositories,
+so a new board loses none of it.
+
+To update or roll back bbrelay:
+
+1. Wait until no assignment is open: `bbrelay status` shows the turn as the
+   coordinator's.
+2. Install the other release.
+3. Remove `.bbrelay/` at the workspace root and run `bbrelay init` there.
+4. Let each session join its role again, and queue the open units again.
+
+A sandbox that installs bbrelay as a shared toolchain can update it under
+running sessions. Their next command is then refused, until the operator
+starts a new board.
 
 ## Exit codes
 

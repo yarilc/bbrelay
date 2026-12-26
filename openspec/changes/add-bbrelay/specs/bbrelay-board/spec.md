@@ -28,12 +28,20 @@ Every command other than `init` SHALL use the board named by `BBRELAY_ROOT`, or 
 - **WHEN** a command other than `init` runs where no board is found and `BBRELAY_ROOT` is unset
 - **THEN** it exits with code 2 and its message names `bbrelay init`
 
-### Requirement: Board format compatibility
-A command SHALL refuse a board whose format it cannot read, with exit code 2, and name the board format and the formats it supports. It SHALL NOT change such a board.
+### Requirement: Board version compatibility
+Board data SHALL be transient, and the CLI SHALL NOT upgrade a board. Every command, `init` included, SHALL refuse with exit code 2 a board whose `board.json` records a board format or a CLI version other than its own. The refusal SHALL name the board's values and the CLI's own, state that bbrelay does not upgrade boards, and name the steps to start a new board: remove `.bbrelay/` and run `bbrelay init`. The CLI SHALL NOT change such a board.
 
-#### Scenario: Board from a newer release
+#### Scenario: Board from another release
+- **WHEN** a command meets a board whose `board.json` records a CLI version other than its own
+- **THEN** it exits with code 2, names both versions, names the removal of `.bbrelay/` and `bbrelay init`, and leaves the board unchanged
+
+#### Scenario: Board in another format
 - **WHEN** a command meets a board whose `board.json` records a format the CLI does not support
 - **THEN** it exits with code 2, names both formats, and leaves the board unchanged
+
+#### Scenario: Init on a board from another release
+- **WHEN** the operator runs `bbrelay init` where a board from another CLI version exists
+- **THEN** `init` exits with code 2 and every registration, unit and message is unchanged
 
 ### Requirement: One session per role
 `bbrelay join <role>` SHALL register the session in one of the roles `coordinator`, `planner`, `runner`, `verifier` and `archiver`. When the role is already registered, `join` SHALL fail with exit code 2 and name the holder's harness, the start of its session token and its heartbeat age. The CLI SHALL NOT take a role over by itself.

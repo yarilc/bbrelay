@@ -29,8 +29,10 @@ These guidelines apply to every contributor, human or agent.
 - Plan every change with OpenSpec under `openspec/changes/`, and keep the
   specs, the design and the tasks in step with the code.
 - Write documentation, comments and commit messages in English.
-- Keep the board format stable. A format change ships with a migration in
-  `init` (design D15 of `add-bbrelay`).
+- Boards are transient and are not upgraded (design D15 of `add-bbrelay`):
+  a CLI refuses a board that another version created. Do not add board
+  migrations. Increase `BOARD_FORMAT` in `bin/bbrelay` when the board layout
+  or the message format changes.
 - Record each check that a change runs in `docs/validation.md`, with its
   result, or as unavailable with the reason.
 

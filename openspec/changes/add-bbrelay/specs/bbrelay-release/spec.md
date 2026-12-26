@@ -64,7 +64,7 @@ The CLI SHALL find its role skills at `share/bbrelay/skills/` next to the parent
 - how to set up a group, from `bbrelay init` and the five role skills to the first unit;
 - the waiting behavior and the extra setup of each supported harness;
 - the commands and exit codes of `bbrelay`;
-- the operator commands, upgrade and removal.
+- the operator commands, removal, and the upgrade, which starts from a new board because boards are not upgraded.
 
 #### Scenario: Documented commands match the CLI
 - **WHEN** a test compares the commands, options and exit codes in `README.md` with the CLI's help
