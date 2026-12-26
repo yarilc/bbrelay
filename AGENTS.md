@@ -58,10 +58,12 @@ the reason.
 ## Commits and pushes
 
 - Commit and merge locally. Push only when the maintainer asks.
-- Enable the privacy hooks on a pushing clone. When this checkout sits next
-  to `hull-core`, run `python3 -I ../hull-core/.github/scripts/privacy.py
-  hooks install` from here, and run `privacy.py check --ref <ref>` for every
-  branch and tag before pushing it.
+- Enable the privacy hooks on a pushing clone: run `python3 -I
+  .github/scripts/privacy.py hooks install` from here, and run `python3 -I
+  .github/scripts/privacy.py check --ref <ref>` for every branch and tag
+  before pushing it. A clone that still has the `hull-core` hooks installed
+  runs `python3 -I ../hull-core/.github/scripts/privacy.py hooks remove`
+  first, because the installer refuses hook files it does not own.
 - Never commit workstation paths, personal data or credentials.
 
 ## Releases
@@ -70,8 +72,11 @@ the reason.
 2. Run `python3 -I tools/fingerprints.py` to add the shipped skills'
    fingerprints to the CLI.
 3. Run the suite.
-4. Pack with `python3 -I tools/pack.py`, which writes
-   `dist/bbrelay-<version>.tar` and `dist/SHA256SUMS`.
-5. Tag `v<version>` on `main`.
-6. Publish a GitHub release with the archive and its `SHA256SUMS`. A
-   published asset is never replaced: a fix is a new version.
+4. Commit on `main`, tag `v<version>` on `main`, and push the tag.
+5. The tag runs `.github/workflows/release.yml`: it calls the CI workflow,
+   checks the tag with `python3 -I tools/pack.py --check-tag`, packs the
+   archive and `SHA256SUMS`, extracts the release notes with
+   `python3 -I tools/pack.py --extract-notes`, checks the release files for
+   privacy, attests their build provenance, and publishes the GitHub release
+   with `gh release create --verify-tag`. A published asset is never
+   replaced: a fix is a new version.

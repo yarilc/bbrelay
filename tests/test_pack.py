@@ -139,6 +139,17 @@ class PackTest(BoardTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(VERSION, result.stdout)
 
+    def test_double_pack_is_byte_identical_and_checksums_verify(self):
+        first = self.pack(name="first")
+        second = self.pack(name="second")
+        self.assertEqual((first / ARCHIVE).read_bytes(), (second / ARCHIVE).read_bytes())
+        self.assertEqual((first / "SHA256SUMS").read_bytes(),
+                         (second / "SHA256SUMS").read_bytes())
+        for output in (first, second):
+            digest = hashlib.sha256((output / ARCHIVE).read_bytes()).hexdigest()
+            self.assertEqual((output / "SHA256SUMS").read_text(encoding="ascii"),
+                             "%s  %s\n" % (digest, ARCHIVE))
+
 
 class PackRefusalTest(BoardTestCase):
     def setUp(self):
@@ -167,6 +178,99 @@ class PackRefusalTest(BoardTestCase):
         license_file = self.copy / "LICENSE"
         license_file.write_bytes(license_file.read_bytes().replace(b"\n", b"\r\n"))
         self.refused("LICENSE has a byte order mark or CRLF line endings")
+
+
+class ReleaseMetadataFlagsTest(BoardTestCase):
+    DEFAULT_CHANGELOG = (
+        "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
+        "## [0.1.0] - 2026-12-26\n\n### Added\n\n- First release.\n")
+
+    def setUp(self):
+        super().setUp()
+        self.copy = cli_copy(self.temporary / "copy").parent.parent
+        self.changelog = self.copy / "CHANGELOG.md"
+        self.changelog.write_text(self.DEFAULT_CHANGELOG, encoding="utf-8")
+
+    def run_args(self, *arguments, cwd=None):
+        return subprocess.run(
+            [sys.executable, "-I", str((cwd or self.copy) / "tools" / "pack.py")] + list(arguments),
+            cwd=str(cwd or self.copy), env=clean_environment(), stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=60)
+
+    def refused(self, arguments, *texts):
+        result = self.run_args(*arguments)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        for text in texts:
+            self.assertIn(text, result.stderr)
+        self.assertIn("Nothing was written.", result.stderr)
+        self.assertFalse((self.copy / "dist").exists())
+        return result
+
+    def test_valid_tag(self):
+        result = self.run_args("--check-tag", "v0.1.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_wrong_version_names_both_versions(self):
+        self.refused(("--check-tag", "v0.2.0"), "0.2.0", "0.1.0")
+
+    def test_malformed_tags(self):
+        for tag in ("v0.1", "0.1.0", "v0.1.0-rc.1"):
+            with self.subTest(tag=tag):
+                self.refused(("--check-tag", tag), tag, "major")
+
+    def test_missing_unreleased(self):
+        self.changelog.write_text(
+            "# Changelog\n\n## [0.1.0] - 2026-12-26\n\n- First release.\n", encoding="utf-8")
+        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "Unreleased")
+
+    def test_missing_section(self):
+        self.changelog.write_text(
+            "# Changelog\n\n## [Unreleased]\n\n- Pending.\n", encoding="utf-8")
+        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "0.1.0")
+
+    def test_undated_section(self):
+        self.changelog.write_text(
+            "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
+            "## [0.1.0]\n\n- First release.\n", encoding="utf-8")
+        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "0.1.0")
+
+    def test_empty_section(self):
+        self.changelog.write_text(
+            "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
+            "## [0.1.0] - 2026-12-26\n\n## [0.0.1] - 2026-12-01\n\n- Old.\n",
+            encoding="utf-8")
+        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "empty")
+
+    def test_extract_notes_prints_the_section_body(self):
+        self.changelog.write_text(
+            "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
+            "## [0.1.0] - 2026-12-26\n\n### Added\n\n- First line.\n\n- Second line.\n\n"
+            "## [0.0.1] - 2026-12-01\n\n- Old.\n", encoding="utf-8")
+        result = self.run_args("--extract-notes", "0.1.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "### Added\n\n- First line.\n\n- Second line.\n")
+
+    def test_extract_notes_missing_section_is_refused(self):
+        self.changelog.write_text(
+            "# Changelog\n\n## [Unreleased]\n\n- Pending.\n", encoding="utf-8")
+        self.refused(("--extract-notes", "0.1.0"), "CHANGELOG.md", "0.1.0")
+
+    def test_flags_are_mutually_exclusive(self):
+        result = self.run_args("--check-tag", "v0.1.0", "--extract-notes", "0.1.0")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not allowed with argument", result.stderr)
+        self.assertFalse((self.copy / "dist").exists())
+
+    def test_repository_extract_notes_and_check_tag(self):
+        result = self.run_args("--extract-notes", "0.1.0", cwd=REPO)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith("### Added\n\n- Repository scaffolding"))
+        self.assertNotIn("## [0.1.0]", result.stdout)
+        self.assertEqual(result.stdout.count("\n## ["), 0)
+        self.assertTrue(result.stdout.endswith("\n"))
+        result = self.run_args("--check-tag", "v0.1.0", cwd=REPO)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

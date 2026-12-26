@@ -47,6 +47,15 @@ next to the folder of the resolved `bin/bbrelay`, so a link to it works and
 a lone copy of the file does not. The archive is reproducible, so anyone can
 check a release by packing its tag (see "Releasing").
 
+When `gh` is available, verify the archive's build provenance:
+
+```bash
+gh attestation verify bbrelay-<version>.tar --repo yarilc/bbrelay
+```
+
+Without `gh`, `sha256sum -c SHA256SUMS` (or `shasum -a 256 -c SHA256SUMS` on
+macOS) proves the archive's integrity only, not its provenance.
+
 In the Hull sandboxes, the `bbrelay-toolchain` kit installs a pinned release
 in the same way.
 
@@ -524,26 +533,40 @@ starts a new board.
 Run the tests from the repository root with `python3 -m unittest`. See
 `AGENTS.md` for the contributor guidelines.
 
+Pushes to `main`, pull requests and `workflow_call` run
+`.github/workflows/ci.yml` with read-only contents: `checks` runs the
+publication privacy check, static and release metadata checks and the
+packaging dry run, and `tests` runs the suite on Python 3.9 and 3.12. The
+aggregate job `verify` succeeds only when every check succeeded; make it the
+required status check of `main`.
+
 ## Releasing
 
-For maintainers:
+Releases are driven by tags. For maintainers:
 
 1. Update `VERSION`, the `VERSION` constant in `bin/bbrelay` and
-   `CHANGELOG.md`.
+   `CHANGELOG.md`, with an `## [Unreleased]` section before `## [<version>]`.
 2. Run `python3 -I tools/fingerprints.py`, which adds the fingerprints of the
    current role skills to the CLI, so that later releases recognize their
    copies.
 3. Run the suite with `python3 -m unittest`, and commit on `main`.
-4. Run `python3 -I tools/pack.py`. It writes `dist/bbrelay-<version>.tar`
-   and `dist/SHA256SUMS`, and refuses when `VERSION` and the CLI's version
-   differ or when a role skill file has no fingerprint.
-5. Tag `v<version>` on `main`.
-6. Publish a GitHub release for the tag with the archive and `SHA256SUMS`.
+4. Check the release metadata locally with
+   `python3 -I tools/pack.py --check-tag "v$(cat VERSION)"`, and inspect the
+   notes printed by `python3 -I tools/pack.py --extract-notes <version>`.
+5. Tag `v<version>` on `main` and push the tag.
+6. The pushed tag runs `.github/workflows/release.yml`: it calls the CI
+   workflow, checks the tag against `VERSION` and `CHANGELOG.md` with
+   `tools/pack.py --check-tag`, runs `python3 -I tools/pack.py` to build
+   `dist/bbrelay-<version>.tar` and `dist/SHA256SUMS`, checks `SHA256SUMS`
+   with `sha256sum -c SHA256SUMS`, checks the release files with
+   `.github/scripts/privacy.py files`, attests their build provenance, and
+   publishes the GitHub release titled bbrelay <tag> with the notes extracted
+   by `--extract-notes` and `gh release create --verify-tag`.
 
 A published asset is never replaced: a fix is a new version. The archive
 depends only on the commit: its entries are sorted, with `mtime` 0, owner 0
-and fixed modes. Running `tools/pack.py` on the tag gives the published
-SHA-256 again.
+and fixed modes. Running `python3 -I tools/pack.py` on the tag gives the
+published SHA-256 again.
 
 ## License
 

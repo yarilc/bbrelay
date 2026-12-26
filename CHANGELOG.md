@@ -18,6 +18,17 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   otherwise; a removed or replaced board or another version or format is
   refused with exit code 2, a closed output ends with code 0, and `Ctrl-C`
   exits with code 130.
+- `.github/scripts/privacy.py`, bbrelay's own offline publication privacy
+  check and local Git hook installer (`hooks install`, `status`, `remove`),
+  with a `files` subcommand for text files and tar archive members.
+- `tools/pack.py --check-tag TAG` and `--extract-notes VERSION`, which check
+  release metadata and print release notes without building or writing.
+- `.github/workflows/ci.yml` with `checks`, the Python 3.9 and 3.12 test
+  matrix and the aggregate `verify` job, and `.github/workflows/release.yml`
+  for pushed tags, with a double packaging dry run, provenance attestation
+  and `gh release create --verify-tag`.
+- The release verification guidance in `README.md`, using
+  `gh attestation verify` or the checksum alone.
 
 ## [0.1.0] - 2026-12-26
 
