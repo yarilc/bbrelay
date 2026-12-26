@@ -112,7 +112,7 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 
   Verify that the simulation passes and that `log --unit` matches the expected sequence.
 - [ ] 8.2 Run the unit suite under Python 3.9 in the Rocky Linux 9 image with `--interactive --network=none --read-only`, and under this session's Python. Verify that both pass, and record them in `docs/validation.md`.
-- [ ] 8.3 Create `docs/validation.md`, listing every check of this change with its result, or as unavailable in the session with the reason. Then run `openspec validate --all --strict`, `git diff --check`, and `python3 -I ../hull-core/.github/scripts/privacy.py check --ref refs/heads/<branch>` from this checkout. Verify that everything passes, that every check of groups 2 to 8 appears in `docs/validation.md`, and record the final run there.
+- [ ] 8.3 Create `docs/validation.md`, listing every check of this change with its result, or as unavailable in the session with the reason. Then run `openspec validate --all --strict`, `git diff --check`, and `python3 -I ../hull-core/.github/scripts/privacy.py check --ref refs/heads/<branch>` from this checkout. The privacy check needs this repository's public baseline in hull-core (design D17); until the hull-core family change adds it, record the check as unavailable, with the reason, and run it before the first push. Verify that everything else passes, that every check of groups 2 to 8 appears in `docs/validation.md`, and record the final run there.
 
 ## Follow-up after closure
 
@@ -122,5 +122,6 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 ## Workflow follow-up
 
 - Archive the change after review, then sync `bbrelay-board`, `bbrelay-cycle`, `bbrelay-skills` and `bbrelay-release` to the main specs.
+- Before the first push, the hull-core family change of `bbrelay-toolchain` adds this repository's initial commit to the public baselines of `.github/scripts/privacy.py` (design D17). Until then the pre-push hook refuses every ref.
 - Publish `v0.1.0` as the maintainer section of `README.md` describes, once the operator asks for the push: run `tools/fingerprints.py`, pack, tag, and create the GitHub release with `bbrelay-0.1.0.tar` and `SHA256SUMS`. Run the privacy check on the tag before pushing it.
 - `bbrelay-toolchain` then pins `v0.1.0` in its own change `add-bbrelay-toolchain`.

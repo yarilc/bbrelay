@@ -650,7 +650,13 @@ The tool lives in this repository, `bbrelay`; the Hull kit lives in
   belongs to the kit and to hull-core, not to this repository.
 - The workspace still asks for the privacy check before every push. This
   repository has no copy of the script, so the maintainer runs hull-core's
-  `privacy.py` from this checkout, or installs its hooks here.
+  `privacy.py` from this checkout, or installs its hooks here. Its `check`
+  and the pre-push hook only examine commits past a fixed public baseline
+  that the script lists for each repository. Until hull-core lists this
+  repository's initial commit, `daa8aa4badc7e2c3b81d318cbe818fb7dffa4bc8`,
+  they refuse every ref, so the hull-core family change of the kit adds it
+  before the first push. The pre-commit and pre-merge-commit hooks do not
+  need it.
 
 - **Alternative: the CLI inside the kit repository.** Rejected by the
   operator: no other kit holds its own sources, and a separate repository
