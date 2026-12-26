@@ -5,6 +5,59 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 6: role skills (2026-12-26)
+
+- `tests/test_skills.py` (task 6.1) reads the five skills. It checks the
+  front matter of "Skill front matter", the `agents/openai.yaml` of "Codex
+  implicit invocation policy", the bootstrap through `join`, the contracts
+  of "Role contracts" and "Contract limits for every role", the worker and
+  coordinator loops, the length under 60 lines, and that
+  `share/bbrelay/skills/` holds exactly the ten skill files.
+- `tests/test_skill_paths.py` (task 6.2) covers "Skills found relative to
+  the CLI": from the checkout, from an archive built with `tarfile` and
+  extracted (`tools/pack.py` comes in group 7), and through a symbolic link
+  to a copy of `bin/bbrelay`. The interpreter gets the link's path, as
+  through the shebang: this session's `/tmp` is mounted `noexec`, so the
+  test does not execute the link itself. A CLI without `share/` refuses
+  `init` and writes nothing.
+- `tests/test_wait.py` (task 6.3) checks that each role's delivery ends with
+  its card, with the `report` and `wait` commands and its `--as` value, and
+  that the coordinator's deadline notice ends with its card too.
+- `tests/test_fingerprints.py` (task 6.4) covers the normalization, the
+  complete list, an edited skill named by the failing check, and two runs
+  of `tools/fingerprints.py` on a copy of the CLI.
+- `tests/test_skill_install.py` (tasks 6.5 and 6.6) covers "Installation as
+  copies", "Own copies recognized by released fingerprints", "Skill status
+  and removal", "Invocation instructions per harness", "Freshness by
+  content" and "Required OpenSpec skills". An earlier release is simulated
+  by a copy of the CLI whose runner skill had other text when
+  `tools/fingerprints.py` ran.
+- `tests/test_readme.py` (task 6.7) checks the "Setting up a group" section
+  and the `skills` subcommands.
+
+Same environment as the entries below. Results:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths` | 73 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK |
+| C | `test_status`, `test_wait`, `test_cycle` | 38 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite | 194 tests, OK, 19 skipped |
+
+- **Python 3.9:** the 19 skipped tests are the ones that need git, as in
+  group 5.
+- **Not covered by unit tests:** what a harness does with a skill. That
+  covers the scenarios "Operator registers a coordinator", "Coordinator
+  already present", "Idle runner", "Assignment delivered", the coordinator
+  loop scenarios, "Message asks for a push", "No permission prompt on the
+  CLI", "No automatic loading" and "Explicit invocation in Codex". The
+  loading and invocation rest on the Q1 evidence in design D13. The rest is
+  checked in real sessions by the follow-up "First real group run on one
+  workspace" of the tasks.
+- **Latency:** the role card adds output only, so the cross-container
+  latency of task 3.2 was not measured again.
+
 ### Group 5: units and the enforced cycle (2026-12-26)
 
 - `tests/test_units.py` (task 5.1) covers "Unit queue" and "One unit in

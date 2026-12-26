@@ -29,3 +29,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `unit abandon`. The CLI derives each unit's frontier from the log,
   escalates a unit at its fifth failed verification, and checks the Git
   state of the unit's repositories at each handover.
+- The five role skills, with `agents/openai.yaml` for Codex. `init`
+  installs them as copies in `.agents/skills/`, `.claude/skills/` and
+  `.rovodev/skills/`, recognizing its own copies by released fingerprints.
+  `join` refuses outdated skills and missing OpenSpec skills, every `wait`
+  delivery ends with the role card, and `skills status` and `skills remove`
+  manage the copies.

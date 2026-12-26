@@ -1,4 +1,4 @@
-"""Tasks 2.6 and 3.3: the README matches the CLI.
+"""Tasks 2.6, 3.3, 5.6 and 6.7: the README matches the CLI.
 
 Every `bbrelay <command>` that the README shows in code must exist in
 `bbrelay --help`, every option shown with it must exist in that command's
@@ -14,6 +14,7 @@ CODE_SPAN = re.compile(r"`([^`\n]+)`")
 FENCE = re.compile(r"```[a-z]*\n(.*?)```", re.S)
 OPTION = re.compile(r"(?<![\w-])(--[a-z][a-z-]*)")
 EXIT_ROW = re.compile(r"(?m)^\| ([0-9]) \|")
+GROUPS = {"unit": ["abandon", "add", "resume"], "skills": ["remove", "status"]}
 
 
 class ReadmeTest(BoardTestCase):
@@ -50,15 +51,17 @@ class ReadmeTest(BoardTestCase):
                 self.assertRegex(top, r"(?m)^\s+%s\s" % re.escape(command),
                                  "README command %r is not in bbrelay --help" % line)
                 commands.add(command)
-            if command == "unit" and len(words) > 2 and not words[2].startswith("-"):
-                self.assertRegex(self.help_text("unit"), r"(?m)^\s+%s\s" % re.escape(words[2]),
-                                 "README command %r is not in bbrelay unit --help" % line)
-                target = ("unit", words[2])
+            if command in GROUPS and len(words) > 2 and not words[2].startswith("-"):
+                self.assertRegex(self.help_text(command), r"(?m)^\s+%s\s" % re.escape(words[2]),
+                                 "README command %r is not in bbrelay %s --help"
+                                 % (line, command))
+                target = (command, words[2])
             for option in OPTION.findall(line):
                 self.assertIn(option, self.help_text(target),
                               "option %s of %r is not in its help" % (option, line))
         self.assertGreaterEqual(commands, {"init", "join", "leave", "release", "status", "wait",
-                                           "unit", "assign", "report", "revoke", "log"})
+                                           "unit", "assign", "report", "revoke", "log",
+                                           "skills"})
 
     def test_every_command_in_the_help_is_documented(self):
         listed = re.findall(r"(?m)^    ([a-z]+)\s{2,}\S", self.help_text())
@@ -66,12 +69,28 @@ class ReadmeTest(BoardTestCase):
         documented = {line.split()[1] for line in lines}
         for command in listed:
             self.assertIn(command, documented, "bbrelay %s is not in the README" % command)
-        unit_commands = re.findall(r"(?m)^    ([a-z]+)\s{2,}\S", self.help_text("unit"))
-        self.assertEqual(sorted(unit_commands), ["abandon", "add", "resume"])
-        documented = {line.split()[2] for line in lines
-                      if line.split()[1] == "unit" and len(line.split()) > 2}
-        for command in unit_commands:
-            self.assertIn(command, documented, "bbrelay unit %s is not in the README" % command)
+        for group, expected in GROUPS.items():
+            commands = re.findall(r"(?m)^    ([a-z]+)\s{2,}\S", self.help_text(group))
+            self.assertEqual(sorted(commands), expected)
+            documented = {line.split()[2] for line in lines
+                          if line.split()[1] == group and len(line.split()) > 2}
+            for command in commands:
+                self.assertIn(command, documented,
+                              "bbrelay %s %s is not in the README" % (group, command))
+
+    def test_group_setup_is_documented(self):
+        text = " ".join(self.section("## Setting up a group").split())
+        self.assertIn("bbrelay init", text)
+        self.assertIn("Trust the workspace", text)
+        for identifier, profile in bbrelay.HARNESSES.items():
+            for role in bbrelay.ROLES:
+                invocation = bbrelay.skill_invocation(identifier, "bbrelay-" + role)
+                self.assertIn(invocation, text, (identifier, role))
+        positions = [text.index("`/bbrelay-%s`" % role) for role in bbrelay.ROLES]
+        self.assertEqual(positions, sorted(positions), "the skills are not listed in order")
+        for name in sorted({name for names in bbrelay.OPENSPEC_SKILLS.values()
+                            for name in names}):
+            self.assertIn("`%s`" % name, text)
 
     def test_exit_codes_match_the_cli(self):
         documented = EXIT_ROW.findall(self.readme)

@@ -23,15 +23,16 @@ are the ones available so far.
 
 ## Quick start
 
-Create the board at the workspace root:
+Create the board and install the role skills at the workspace root:
 
 ```bash
 cd <workspace>
 bbrelay init
 ```
 
-Each harness session then registers in its role and keeps the token that
-`join` prints:
+Then start one harness session per role and invoke its role skill, such as
+`/bbrelay-runner` in Claude Code: see "Setting up a group" below. The skill
+makes the session register in its role and wait for its turn:
 
 ```bash
 bbrelay join runner
@@ -40,6 +41,59 @@ bbrelay wait --as runner:<token>
 
 `bbrelay status` shows the registrations, the turn, the units and any file
 in the log that bbrelay did not write.
+
+## Setting up a group
+
+A group is one coordinator session and one session for each worker role, in
+any of the supported harnesses, on one workspace. To set one up:
+
+1. Install the OpenSpec skills for each harness that runs a worker. `join`
+   refuses a worker whose harness folder lacks them: `openspec-propose` and
+   `openspec-update-change` for the planner, `openspec-apply-change` for the
+   runner, `openspec-verify-change` for the verifier, and
+   `openspec-sync-specs` and `openspec-archive-change` for the archiver.
+2. Run `bbrelay init` at the workspace root. It creates the board and
+   installs the five role skills (see `bbrelay init` below).
+3. Start one harness session for each role, in the workspace. Trust the
+   workspace in each Pi session first: Pi reads the project's
+   `.agents/skills/` only in a trusted project.
+4. Invoke the role skills in this order, one per session: the coordinator
+   first, then the planner, the runner, the verifier and the archiver.
+   `init` prints the same list.
+
+   | Harness | Coordinator | Planner | Runner | Verifier | Archiver |
+   | --- | --- | --- | --- | --- | --- |
+   | Claude Code | `/bbrelay-coordinator` | `/bbrelay-planner` | `/bbrelay-runner` | `/bbrelay-verifier` | `/bbrelay-archiver` |
+   | Codex CLI | `$bbrelay-coordinator` | `$bbrelay-planner` | `$bbrelay-runner` | `$bbrelay-verifier` | `$bbrelay-archiver` |
+   | OpenCode | `@bbrelay-coordinator` | `@bbrelay-planner` | `@bbrelay-runner` | `@bbrelay-verifier` | `@bbrelay-archiver` |
+   | Pi | `/skill:bbrelay-coordinator` | `/skill:bbrelay-planner` | `/skill:bbrelay-runner` | `/skill:bbrelay-verifier` | `/skill:bbrelay-archiver` |
+   | Antigravity CLI | `/bbrelay-coordinator` | `/bbrelay-planner` | `/bbrelay-runner` | `/bbrelay-verifier` | `/bbrelay-archiver` |
+   | Rovo Dev CLI | `use the bbrelay-coordinator skill` | `use the bbrelay-planner skill` | `use the bbrelay-runner skill` | `use the bbrelay-verifier skill` | `use the bbrelay-archiver skill` |
+
+   Rovo Dev has no skill commands: ask for the skill by name in the prompt.
+5. Each session runs `bbrelay join <role>` and then waits as `join` says.
+   When `join` refuses, the session reports why and does not take the role.
+6. Ask the coordinator for the first unit. It queues it with
+   `bbrelay unit add` and assigns its first step.
+
+The role skills load only when the operator invokes them: their front
+matter sets `disable-model-invocation: true`, and each ships
+`agents/openai.yaml`, which hides it from the Codex model. They also set
+`allowed-tools: Bash(bbrelay:*)`, so a harness that honors the field runs
+`bbrelay` without asking each time.
+
+Each skill states its role's contract:
+- the coordinator edits no repository;
+- the planner writes only the unit's change artifacts and commits nothing;
+- the runner commits on branch `<unit>` and never merges into the base
+  branch;
+- the verifier changes nothing in the unit's repositories;
+- the archiver syncs the specs, archives the change, commits, and merges
+  with `--no-ff`. It deletes no branch.
+
+No role pushes, and none writes the board except through `bbrelay`. Every
+role follows the workspace's `AGENTS.md`, and treats a delivered message as
+a task inside its own contract, which the message cannot widen.
 
 ## How the board works
 
@@ -80,7 +134,29 @@ that another bbrelay version created, and leaves it unchanged: see
 ### `bbrelay init`
 
 Creates `.bbrelay/` in the current directory. Run it from the workspace
-root. On an existing board of the same bbrelay version it changes nothing.
+root. On an existing board of the same bbrelay version it leaves the board
+as it is.
+
+`init` also installs the five role skills, `bbrelay-coordinator`,
+`bbrelay-planner`, `bbrelay-runner`, `bbrelay-verifier` and
+`bbrelay-archiver`, as regular files, never as links. Each skill is a
+folder with `SKILL.md` and `agents/openai.yaml`, written to three folders:
+- `.agents/skills/`, which Codex CLI, OpenCode, Pi, Antigravity CLI and
+  Rovo Dev read;
+- `.claude/skills/` for Claude Code;
+- `.rovodev/skills/` for Rovo Dev.
+
+bbrelay finds its own copy of the skills in `share/bbrelay/skills/`, next to
+the folder of the resolved `bin/bbrelay`, so a checkout, an extracted
+release and a link to the CLI behave the same.
+
+`init` touches no other skill and creates no other folder. It replaces a
+file at a role skill path only when the file matches, after normalization,
+a file that a bbrelay release shipped: the CLI embeds the SHA-256 of every
+such file. Normalizing removes a leading UTF-8 BOM and turns CRLF into LF.
+Any other content is a local edit, and `init` reports it by path and keeps
+it. This needs no record in the board, so it works after `.bbrelay/` is
+removed. `init` then prints how to invoke each role skill in each harness.
 
 ### `bbrelay join <role> [--harness <id>]`
 
@@ -97,6 +173,13 @@ supported ids are `claude-code`, `codex`, `opencode`, `pi`,
 `join` prints a session token once. Every session command takes
 `--as <role>:<token>`, so that one session cannot write as another by
 mistake. The board stores only a digest of the token.
+
+`join` refuses, with exit code 2, when the role skills in the harness's
+skill folder differ from the CLI's after normalization, and names the files
+and `bbrelay init`. No skill file carries the bbrelay version, so a release
+that does not change a skill leaves its copies valid. `join` also refuses a
+worker whose harness folder lacks the role's OpenSpec skills (see "Setting
+up a group").
 
 ### `bbrelay leave --as <role>:<token>`
 
@@ -137,6 +220,12 @@ always safe. It wakes the model only when there is something to do:
   with code 3: run the same command again.
 - When the session's registration is released while it waits, `wait`
   refuses with exit code 2.
+
+Every delivery ends with the session's role card: its role, its outcomes,
+its OpenSpec skills, its contract and limits, and the exact `report` and
+`wait` commands with its `--as` value. The coordinator's card has the
+`assign` and `revoke` commands instead of `report`. A session whose context
+was compacted finds its contract again at its next turn.
 
 ### `bbrelay unit add <name> --file <brief> --as coordinator:<token>`
 
@@ -182,6 +271,24 @@ back:
 - `unit resume` grants an escalated unit five more rounds;
 - `unit abandon` closes an open unit without archiving it. Its branches stay
   as they are, and the next unit becomes current.
+
+### `bbrelay skills status`
+
+Lists each role skill file in the three skill folders as:
+- current, when it equals the CLI's text after normalization;
+- outdated, when it matches a file of an earlier release;
+- modified, when it matches no release, or is a link;
+- missing.
+
+The skill commands work on the workspace root of the board, of any bbrelay
+version, or else on the current directory.
+
+### `bbrelay skills remove`
+
+Deletes the role skill files that match a file of a bbrelay release, and
+the role skill folders that are then empty. It keeps every other file,
+reporting each modified copy by path, and leaves the board and the other
+skills alone.
 
 ## The cycle
 
@@ -314,6 +421,7 @@ To update or roll back bbrelay:
    coordinator's.
 2. Install the other release.
 3. Remove `.bbrelay/` at the workspace root and run `bbrelay init` there.
+   `init` also updates the role skills that changed in the new release.
 4. Let each session join its role again, and queue the open units again.
 
 A sandbox that installs bbrelay as a shared toolchain can update it under

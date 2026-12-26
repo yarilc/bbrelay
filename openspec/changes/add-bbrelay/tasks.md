@@ -73,22 +73,22 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 
 ## 6. Role skills (`bbrelay-skills`)
 
-- [ ] 6.1 Write the five skills under `share/bbrelay/skills/<name>/SKILL.md` (design D13). Their front matter has `name`, `description`, `license`, `compatibility`, `allowed-tools: Bash(bbrelay:*)` and `disable-model-invocation: true`, and no bbrelay version. Each body bootstraps the session through `join` and states the role contract and the limits shared by every role. Next to each `SKILL.md`, add `agents/openai.yaml` setting `policy.allow_implicit_invocation` to `false`. Verify with `tests/test_skills.py` that each skill:
+- [x] 6.1 Write the five skills under `share/bbrelay/skills/<name>/SKILL.md` (design D13). Their front matter has `name`, `description`, `license`, `compatibility`, `allowed-tools: Bash(bbrelay:*)` and `disable-model-invocation: true`, and no bbrelay version. Each body bootstraps the session through `join` and states the role contract and the limits shared by every role. Next to each `SKILL.md`, add `agents/openai.yaml` setting `policy.allow_implicit_invocation` to `false`. Verify with `tests/test_skills.py` that each skill:
   - has the front matter of the "Skill front matter" requirement, and the `agents/openai.yaml` of "Codex implicit invocation policy";
   - names its role, its OpenSpec skills and its forbidden actions, as the requirements "Role contracts" and "Contract limits for every role" state;
   - stays under 60 lines.
-- [ ] 6.2 Make the CLI find the skills at `share/bbrelay/skills/` from its own resolved path (design D14). Verify with `tests/test_skill_paths.py` against the scenarios of "Skills found relative to the CLI": from the checkout, from an extracted archive, and through a symbolic link to `bin/bbrelay`.
-- [ ] 6.3 Append the role card to every `wait` delivery (design D8). Verify with `tests/test_wait.py`: each role's delivery ends with its card, including the `report` and `wait` commands with its `--as` value.
-- [ ] 6.4 Add the released fingerprint list to the CLI: the SHA-256 of the normalized text of every role skill file that a release shipped (design D12). Add `tools/fingerprints.py`, which adds the fingerprints of the current skills to the list. Verify with `tests/test_fingerprints.py`:
+- [x] 6.2 Make the CLI find the skills at `share/bbrelay/skills/` from its own resolved path (design D14). Verify with `tests/test_skill_paths.py` against the scenarios of "Skills found relative to the CLI": from the checkout, from an extracted archive, and through a symbolic link to `bin/bbrelay`.
+- [x] 6.3 Append the role card to every `wait` delivery (design D8). Verify with `tests/test_wait.py`: each role's delivery ends with its card, including the `report` and `wait` commands with its `--as` value.
+- [x] 6.4 Add the released fingerprint list to the CLI: the SHA-256 of the normalized text of every role skill file that a release shipped (design D12). Add `tools/fingerprints.py`, which adds the fingerprints of the current skills to the list. Verify with `tests/test_fingerprints.py`:
   - normalization removes a UTF-8 BOM and turns CRLF into LF, and changes nothing else;
   - every skill file in the repository has its fingerprint in the list, as the requirement "Released fingerprint list is complete" states;
   - an edited skill without an updated list fails the test, naming the file;
   - running `tools/fingerprints.py` twice changes nothing.
-- [ ] 6.5 Make `init` write the skills as regular files to `.agents/skills/`, `.claude/skills/` and `.rovodev/skills/`. A file at a role skill path is replaced only when it matches a released fingerprint, and any other content is reported and kept. Make `init` print the invocation of each role skill for each harness. Implement `skills status` and `skills remove`. Verify with `tests/test_skill_install.py` against the scenarios of:
+- [x] 6.5 Make `init` write the skills as regular files to `.agents/skills/`, `.claude/skills/` and `.rovodev/skills/`. A file at a role skill path is replaced only when it matches a released fingerprint, and any other content is reported and kept. Make `init` print the invocation of each role skill for each harness. Implement `skills status` and `skills remove`. Verify with `tests/test_skill_install.py` against the scenarios of:
   - "Installation as copies" and "Own copies recognized by released fingerprints", including OpenSpec skills left untouched, a copy from an earlier release replaced, a modified copy kept, and a deleted `.bbrelay/`;
   - "Skill status and removal" and "Invocation instructions per harness".
-- [ ] 6.6 Make `join` refuse when a role skill in the session harness's folder differs from the CLI's text after normalization, and when a worker's folder lacks the role's OpenSpec skills. Verify with `tests/test_skill_install.py` against the scenarios of "Freshness by content", including CRLF copies and an update without skill changes, and of "Required OpenSpec skills".
-- [ ] 6.7 Document setting up a group in `README.md`: `init`, starting each session, trusting the workspace in Pi, and invoking the five skills in order with each harness's form. Verify with `tests/test_readme.py`.
+- [x] 6.6 Make `join` refuse when a role skill in the session harness's folder differs from the CLI's text after normalization, and when a worker's folder lacks the role's OpenSpec skills. Verify with `tests/test_skill_install.py` against the scenarios of "Freshness by content", including CRLF copies and an update without skill changes, and of "Required OpenSpec skills".
+- [x] 6.7 Document setting up a group in `README.md`: `init`, starting each session, trusting the workspace in Pi, and invoking the five skills in order with each harness's form. Verify with `tests/test_readme.py`.
 
 ## 7. Release archive (`bbrelay-release`)
 

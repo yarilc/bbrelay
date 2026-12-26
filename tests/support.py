@@ -58,6 +58,45 @@ def python_snippet(code):
     return [sys.executable, "-I", "-c", prelude + textwrap.dedent(code)]
 
 
+def cli_copy(destination, version=None):
+    """A copy of the installed layout: bin/bbrelay, share/ and tools/fingerprints.py."""
+    destination.mkdir(parents=True)
+    shutil.copytree(str(REPO / "share"), str(destination / "share"))
+    for relative in ("bin/bbrelay", "tools/fingerprints.py"):
+        (destination / relative).parent.mkdir(exist_ok=True)
+        shutil.copy2(str(REPO / relative), str(destination / relative))
+    cli = destination / "bin" / "bbrelay"
+    if version is not None:
+        text = cli.read_text(encoding="utf-8")
+        old = 'VERSION = "%s"\n' % bbrelay.VERSION
+        assert text.count(old) == 1
+        cli.write_text(text.replace(old, 'VERSION = "%s"\n' % version), encoding="utf-8")
+    return cli
+
+
+def run_fingerprints(cli):
+    """Run tools/fingerprints.py of a copy made by cli_copy()."""
+    result = subprocess.run([sys.executable, "-I", str(cli.parent.parent / "tools" /
+                                                        "fingerprints.py")],
+                            env=clean_environment(), stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError("fingerprints.py failed: %s" % result.stderr)
+    return result.stdout
+
+
+def add_openspec_skills(root, folders=None, skip=()):
+    """Stand-ins for the OpenSpec skills that `join` requires of the workers."""
+    for folder in folders or bbrelay.SKILL_FOLDERS:
+        for names in bbrelay.OPENSPEC_SKILLS.values():
+            for name in names:
+                if name in skip:
+                    continue
+                path = root / folder / name / "SKILL.md"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("---\nname: %s\n---\n\nStand-in.\n" % name, encoding="utf-8")
+
+
 class BoardTestCase(unittest.TestCase):
     """A test with a temporary workspace root at `self.root`."""
 
@@ -68,10 +107,10 @@ class BoardTestCase(unittest.TestCase):
         self.root.mkdir()
         self.board = bbrelay.Board(self.root)
 
-    def run_cli(self, *arguments, cwd=None, environment=None, stdin=None, timeout=60):
-        """Run the CLI; `stdin` is text for its standard input, or None for none."""
+    def run_cli(self, *arguments, cwd=None, environment=None, stdin=None, timeout=60, cli=None):
+        """Run the CLI, or the copy `cli`; `stdin` is text for its standard input."""
         return subprocess.run(
-            [sys.executable, "-I", str(BIN)] + [str(item) for item in arguments],
+            [sys.executable, "-I", str(cli or BIN)] + [str(item) for item in arguments],
             cwd=str(cwd or self.root), env=environment or clean_environment(),
             input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
             capture_output=True, text=True, timeout=timeout)
@@ -81,8 +120,11 @@ class BoardTestCase(unittest.TestCase):
                          "exit %d, stdout:\n%s\nstderr:\n%s"
                          % (result.returncode, result.stdout, result.stderr))
 
-    def init_board(self):
+    def init_board(self, openspec=True):
+        """Run `bbrelay init`, and add the workers' OpenSpec skills unless told not to."""
         self.assertExit(self.run_cli("init"), 0)
+        if openspec:
+            add_openspec_skills(self.root)
 
     def join(self, role, harness="claude-code"):
         result = self.run_cli("join", role, "--harness", harness)

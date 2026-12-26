@@ -33,6 +33,11 @@ These guidelines apply to every contributor, human or agent.
   a CLI refuses a board that another version created. Do not add board
   migrations. Increase `BOARD_FORMAT` in `bin/bbrelay` when the board layout
   or the message format changes.
+- After editing a role skill in `share/bbrelay/skills/`, run
+  `python3 -I tools/fingerprints.py`: the tests fail while a skill file has
+  no fingerprint in the CLI's list. Never remove a fingerprint, since
+  `init` and `skills remove` recognize the copies of earlier releases by it
+  (design D12).
 - Record each check that a change runs in `docs/validation.md`, with its
   result, or as unavailable with the reason.
 

@@ -524,6 +524,12 @@ shipped file's fingerprint is missing from the list.
 - modified, when it matches no release;
 - missing.
 
+A link at a role skill path, or in its folder, counts as modified: `init`
+writes regular files and never writes through a link, and `skills remove`
+never deletes through one. `skills status` and `skills remove` need no
+board. They work on the workspace root of a board of any version, or else
+on the current directory, so they also work during an upgrade (D15).
+
 **Rejected alternative: a manifest with a version stamp.** An earlier draft
 of this design had `.bbrelay/skills.json` with each copy's hash, plus
 `metadata.bbrelay-version` in each skill. The manifest is lost with the

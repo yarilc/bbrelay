@@ -120,5 +120,71 @@ class WaitTest(BoardTestCase):
         self.assertIn("registration changed while waiting", stderr)
 
 
+
+class RoleCardTest(BoardTestCase):
+    """Task 6.3: every delivery of `wait` ends with the caller's role card (design D8)."""
+
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+        self.add_unit("add-foo", 1)
+        self.tokens = {role: self.join(role, harness="opencode") for role in bbrelay.ROLES}
+
+    def wait(self, role, code=0):
+        result = self.run_cli("wait", "--as", "%s:%s" % (role, self.tokens[role]),
+                              "--timeout", "5")
+        self.assertExit(result, code)
+        return result.stdout
+
+    def assertCard(self, output, role):
+        token = self.tokens[role]
+        card = bbrelay.role_card(role, "opencode", token, "add-foo")
+        self.assertTrue(output.endswith(card), output)
+        self.assertIn("Role card: %s, skill bbrelay-%s." % (role, role), card)
+        self.assertIn("`bbrelay wait --timeout 3600 --as %s:%s`" % (role, token), card)
+        if role == "coordinator":
+            self.assertIn("`bbrelay assign <role> --file <brief> --as coordinator:%s`" % token,
+                          card)
+        else:
+            self.assertIn("`bbrelay report <outcome> --file <report> --as %s:%s`"
+                          % (role, token), card)
+            self.assertIn("- Outcomes: %s." % ", ".join(bbrelay.OUTCOMES[role]), card)
+            self.assertIn("- Skills: %s." % ", ".join(bbrelay.OPENSPEC_SKILLS[role]), card)
+        self.assertIn("never push", card)
+
+    def test_each_worker_delivery_ends_with_its_card(self):
+        for role in bbrelay.WORKERS:
+            with self.subTest(role=role):
+                assignment = self.assign(role, unit="add-foo", body="Step for the %s.\n" % role)
+                output = self.wait(role)
+                self.assertIn("Step for the %s." % role, output)
+                self.assertCard(output, role)
+                self.report(role, "blocked", assignment, unit="add-foo")
+
+    def test_card_names_the_unit(self):
+        self.assign("runner", unit="add-foo")
+        self.assertIn("commit on branch `add-foo`", self.wait("runner"))
+
+    def test_coordinator_deliveries_end_with_its_card(self):
+        self.assertCard(self.wait("coordinator"), "coordinator")
+        assignment = self.assign("planner", unit="add-foo")
+        self.report("planner", "done", assignment, unit="add-foo")
+        output = self.wait("coordinator")
+        self.assertIn("done report from the planner on add-foo", output)
+        self.assertCard(output, "coordinator")
+
+    def test_expired_deadline_ends_with_the_card(self):
+        self.assign("runner", unit="add-foo", deadline=bbrelay.iso(time.time() - 1))
+        output = self.wait("coordinator", code=4)
+        self.assertIn("Deadline expired", output)
+        self.assertCard(output, "coordinator")
+
+    def test_idle_timeout_has_no_card(self):
+        result = self.run_cli("wait", "--as", "runner:" + self.tokens["runner"],
+                              "--timeout", "1")
+        self.assertExit(result, 3)
+        self.assertNotIn("Role card", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
