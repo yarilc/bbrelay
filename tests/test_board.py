@@ -115,7 +115,7 @@ class BoardVersionTest(BoardTestCase):
         self.assertRefusedEverywhere("board format 2", "board format %d" % bbrelay.BOARD_FORMAT)
 
     def test_init_on_a_board_from_another_release(self):
-        self.rewrite_description(cli_version="0.2.0")
+        self.rewrite_description(cli_version="9.9.9")
         before = self.tree()
         self.assertTrue(any(name.startswith("roles/") for name in before))
         self.assertTrue(any(name.startswith("units/") for name in before))

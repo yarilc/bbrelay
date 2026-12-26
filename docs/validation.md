@@ -3,7 +3,46 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## Release v0.2.0 preparation (2026-12-26)
+
+Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
+Rocky Linux 9 image `459155a169a0` with `--network=none --read-only`, the
+checkout bind-mounted read-only and writable `/tmp` and `/work` tmpfs. Host
+test temporary directories were private 0700 directories under `/tmp`
+(outside the workspace board ancestry).
+
+| Check | Result |
+| --- | --- |
+| `python3 -I tools/fingerprints.py` | Pass: `The fingerprint list already holds every role skill file; bin/bbrelay is unchanged.` (exit 0). |
+| `python3 -I tools/pack.py --check-tag v0.2.0` | Pass (exit 0). |
+| `python3 -I tools/pack.py --extract-notes 0.2.0` | Pass: printed the `0.2.0` body starting `### Added`, no `## ` heading, exit 0. |
+| Double packaging dry run into two private `/tmp` directories with `sha256sum -c SHA256SUMS`, `cmp` and `privacy.py files` | Pass: both wrote `bbrelay-0.2.0.tar` with SHA-256 `e170831e661fe20a7693348f937d79177986030e17174522103a10bede2722f3`; `sha256sum -c` reported `OK` on both; `cmp` of both archives and both `SHA256SUMS` exited 0; `python3 -I -B .github/scripts/privacy.py files <tar> <SHA256SUMS> <extracted-notes>` exited 0. |
+| Host `python3 -B -m unittest -v` | Pass: `Ran 258 tests in 113.119s`, `OK`, exit 0, 0 skipped; no `__pycache__` left. |
+| Python 3.9.25 `python3 -X pycache_prefix=/work -m py_compile bin/bbrelay tools/pack.py tests/test_pack.py` in image `459155a169a0` | Pass (exit 0). |
+| Python 3.9.25 `python3 -B -m unittest tests.test_pack tests.test_readme tests.test_workflows -v` in image `459155a169a0` | Pass: `Ran 34 tests in 1.859s`, `OK`, exit 0. |
+| `git diff --check main` | Pass (exit 0). |
+| `python3 -I -B .github/scripts/privacy.py staged` | Pass (exit 0). |
+| `python3 -I -B .github/scripts/privacy.py check --ref refs/heads/prepare-release-v0-2-0` | Pass (exit 0). |
+
+Release metadata changes: `VERSION`, `bin/bbrelay` (`VERSION = "0.2.0"`,
+`BOARD_FORMAT = 1` unchanged), `CHANGELOG.md` (`## [0.2.0] - 2026-12-26`
+above `0.1.0`, empty `## [Unreleased]` kept), and `README.md` release
+references moved to `0.2.0`; `share/` role skills untouched.
+Version-sensitive test fixtures in `tests/test_pack.py` and
+`tests/test_board.py` now use the current `VERSION` / `9.9.9`.
+
+Post-push follow-ups (not done in this unit): push `main`, verify the hosted
+CI run, create and push annotated tag `v0.2.0` to trigger `release.yml`, and
+verify the published release assets and their provenance attestations. The
+tag is not created here; it goes on `main` after merge.
+
 ## add-ci-and-release-workflows
+
+### Hosted CI and required check (2026-12-26)
+
+Hosted CI run `52023746482` on `1d804e3` (`main`) completed with conclusion
+`success`: `checks`, `tests (Python 3.9)`, `tests (Python 3.12)` and `verify`
+all `success`. `verify` is configured as the required check on `main`.
 
 ### Integration (2026-12-26)
 
