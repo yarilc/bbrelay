@@ -166,8 +166,8 @@ class PackRefusalTest(BoardTestCase):
         self.assertEqual(list(self.output.iterdir()), [])
 
     def test_version_mismatch(self):
-        (self.copy / "VERSION").write_text("0.2.0\n", encoding="utf-8")
-        self.refused("VERSION holds 0.2.0", "bin/bbrelay reports %s" % bbrelay.VERSION)
+        (self.copy / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+        self.refused("VERSION holds 9.9.9", "bin/bbrelay reports %s" % bbrelay.VERSION)
 
     def test_skill_without_fingerprint(self):
         skill = self.copy / "share" / "bbrelay" / "skills" / "bbrelay-runner" / "SKILL.md"
@@ -183,7 +183,7 @@ class PackRefusalTest(BoardTestCase):
 class ReleaseMetadataFlagsTest(BoardTestCase):
     DEFAULT_CHANGELOG = (
         "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
-        "## [0.1.0] - 2026-12-26\n\n### Added\n\n- First release.\n")
+        "## [%s] - 2026-12-26\n\n### Added\n\n- First release.\n" % VERSION)
 
     def setUp(self):
         super().setUp()
@@ -207,69 +207,78 @@ class ReleaseMetadataFlagsTest(BoardTestCase):
         return result
 
     def test_valid_tag(self):
-        result = self.run_args("--check-tag", "v0.1.0")
+        result = self.run_args("--check-tag", "v" + VERSION)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
 
     def test_wrong_version_names_both_versions(self):
-        self.refused(("--check-tag", "v0.2.0"), "0.2.0", "0.1.0")
+        self.refused(("--check-tag", "v9.9.9"), "9.9.9", VERSION)
 
     def test_malformed_tags(self):
-        for tag in ("v0.1", "0.1.0", "v0.1.0-rc.1"):
+        for tag in ("v0.1", VERSION, "v%s-rc.1" % VERSION):
             with self.subTest(tag=tag):
                 self.refused(("--check-tag", tag), tag, "major")
 
     def test_missing_unreleased(self):
         self.changelog.write_text(
-            "# Changelog\n\n## [0.1.0] - 2026-12-26\n\n- First release.\n", encoding="utf-8")
-        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "Unreleased")
+            "# Changelog\n\n## [%s] - 2026-12-26\n\n- First release.\n" % VERSION,
+            encoding="utf-8")
+        self.refused(("--check-tag", "v" + VERSION), "CHANGELOG.md", "Unreleased")
 
     def test_missing_section(self):
         self.changelog.write_text(
             "# Changelog\n\n## [Unreleased]\n\n- Pending.\n", encoding="utf-8")
-        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "0.1.0")
+        self.refused(("--check-tag", "v" + VERSION), "CHANGELOG.md", VERSION)
 
     def test_undated_section(self):
         self.changelog.write_text(
             "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
-            "## [0.1.0]\n\n- First release.\n", encoding="utf-8")
-        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "0.1.0")
+            "## [%s]\n\n- First release.\n" % VERSION, encoding="utf-8")
+        self.refused(("--check-tag", "v" + VERSION), "CHANGELOG.md", VERSION)
 
     def test_empty_section(self):
         self.changelog.write_text(
             "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
-            "## [0.1.0] - 2026-12-26\n\n## [0.0.1] - 2026-12-01\n\n- Old.\n",
+            "## [%s] - 2026-12-26\n\n## [0.0.1] - 2026-12-01\n\n- Old.\n" % VERSION,
             encoding="utf-8")
-        self.refused(("--check-tag", "v0.1.0"), "CHANGELOG.md", "empty")
+        self.refused(("--check-tag", "v" + VERSION), "CHANGELOG.md", "empty")
 
     def test_extract_notes_prints_the_section_body(self):
         self.changelog.write_text(
             "# Changelog\n\n## [Unreleased]\n\n- Pending.\n\n"
-            "## [0.1.0] - 2026-12-26\n\n### Added\n\n- First line.\n\n- Second line.\n\n"
-            "## [0.0.1] - 2026-12-01\n\n- Old.\n", encoding="utf-8")
-        result = self.run_args("--extract-notes", "0.1.0")
+            "## [%s] - 2026-12-26\n\n### Added\n\n- First line.\n\n- Second line.\n\n"
+            "## [0.0.1] - 2026-12-01\n\n- Old.\n" % VERSION, encoding="utf-8")
+        result = self.run_args("--extract-notes", VERSION)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "### Added\n\n- First line.\n\n- Second line.\n")
 
     def test_extract_notes_missing_section_is_refused(self):
         self.changelog.write_text(
             "# Changelog\n\n## [Unreleased]\n\n- Pending.\n", encoding="utf-8")
-        self.refused(("--extract-notes", "0.1.0"), "CHANGELOG.md", "0.1.0")
+        self.refused(("--extract-notes", VERSION), "CHANGELOG.md", VERSION)
 
     def test_flags_are_mutually_exclusive(self):
-        result = self.run_args("--check-tag", "v0.1.0", "--extract-notes", "0.1.0")
+        result = self.run_args("--check-tag", "v" + VERSION,
+                               "--extract-notes", VERSION)
         self.assertEqual(result.returncode, 2)
         self.assertIn("not allowed with argument", result.stderr)
         self.assertFalse((self.copy / "dist").exists())
 
     def test_repository_extract_notes_and_check_tag(self):
-        result = self.run_args("--extract-notes", "0.1.0", cwd=REPO)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(result.stdout.startswith("### Added\n\n- Repository scaffolding"))
-        self.assertNotIn("## [0.1.0]", result.stdout)
-        self.assertEqual(result.stdout.count("\n## ["), 0)
-        self.assertTrue(result.stdout.endswith("\n"))
-        result = self.run_args("--check-tag", "v0.1.0", cwd=REPO)
+        notes = self.run_args("--extract-notes", "0.1.0", cwd=REPO)
+        self.assertEqual(notes.returncode, 0, notes.stderr)
+        self.assertTrue(notes.stdout.startswith("### Added\n\n- Repository scaffolding"))
+        self.assertNotIn("## [0.1.0]", notes.stdout)
+        self.assertEqual(notes.stdout.count("\n## ["), 0)
+        self.assertTrue(notes.stdout.endswith("\n"))
+        notes = self.run_args("--extract-notes", VERSION, cwd=REPO)
+        self.assertEqual(notes.returncode, 0, notes.stderr)
+        self.assertTrue(notes.stdout.strip())
+        self.assertFalse(notes.stdout.startswith("## "))
+        self.assertNotIn("## [%s]" % VERSION, notes.stdout)
+        self.assertEqual(notes.stdout.count("\n## ["), 0)
+        self.assertTrue(notes.stdout.endswith("\n"))
+        result = self.run_args("--check-tag", "v" + VERSION, cwd=REPO)
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
