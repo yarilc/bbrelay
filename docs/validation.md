@@ -5,6 +5,58 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 10: text corrections from the second verification (2026-12-26)
+
+The second verification found texts narrower than the CLI, and probes on a
+temporary workspace confirmed each one. The operator chose, on 2026-12-26,
+to correct the texts and keep the behavior. `bin/bbrelay` is unchanged, and
+no role skill changed, so the fingerprint list is unchanged.
+
+- **Task 10.1.** "Verifier handover state" now checks only `pass` and
+  `fail`, as design D11 and the README's Git table already said; design D11
+  now states that a `blocked` report of any role gets no check. A probe:
+  with a modified tree, `pass` exited `2` and `blocked` exited `0`.
+  `tests/test_git_checks.py` refuses `pass` and `fail` on a modified tree,
+  and adds "Verifier blocked": the report is accepted, the coordinator
+  holds the turn, and the frontier stays at the verifier.
+- **Task 10.2.** "Board discovery" and "Board version compatibility" now
+  except `skills status` and `skills remove`, which "Skill status and
+  removal" lets work on the workspace root of a board of any version, as
+  design D12 and the README said. A probe: on a board recorded as 0.0.9,
+  `status` exited `2` and `skills status` exited `0`.
+  `tests/test_skill_install.py` adds "Status on a board from another
+  release", run from a subdirectory of the workspace root: the board is
+  unchanged.
+- **Task 10.3.** "Operator resume and abandon" and design D9 now let
+  `unit abandon` close a queued unit, which is how the operator drops it
+  from the queue; the README's `unit abandon` paragraph says when the next
+  unit becomes current. A probe: abandoning a queued unit exited `0`.
+  `tests/test_transitions.py` adds "Abandon a queued unit": the current
+  unit keeps its open assignment and its frontier, and the queue is empty.
+- **Task 10.4.** Design D16 now says that the group simulation covers the
+  cases of task 8.1, and that the unit tests cover every refusal of D10 and
+  D11. The Windows half of "Two hosts, one archive" (task 7.2) is now a
+  follow-up after closure.
+
+**Task 10.5.** Suite results, with `TMPDIR` on the workspace scratch mount:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 84 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK, none skipped |
+| C | `test_status`, `test_wait`, `test_cycle`, `test_group` | 43 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 66 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite, in the Rocky Linux 9 image as for task 8.2 | 213 tests, OK, 21 skipped |
+
+The host had Python 3.11.2 and git 2.39.5. The image has no git: its 21
+skipped tests are the 20 of group 9 and `test_verifier_blocked`, which need
+git. A write to `/` there failed with "Read-only file system".
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --all --strict` | 1 item, passed |
+| `git diff --check` over the working tree | no output, exit 0 |
+
 ### Group 9: fixes from the verification (2026-12-26)
 
 The verification of the change found two texts that contradicted the

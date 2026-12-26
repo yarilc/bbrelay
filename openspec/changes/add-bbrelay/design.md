@@ -407,6 +407,10 @@ back at the next turn, so a worker cannot forget to return to `wait`.
   OpenSpec change name.
 - Only the first open unit is current. The next one becomes current when the
   current unit is archived or abandoned.
+- `unit abandon <name>` also closes a queued unit, which is how the operator
+  drops it from the queue. The current unit, its open assignment and its
+  frontier stay as they are (found by the verification; operator decision,
+  2026-12-26).
 - `status` shows the queue, the current unit and its stage, the rounds used,
   the token holder, any deadline, and each registration with its heartbeat
   age.
@@ -488,6 +492,9 @@ of violations:
 | verifier `pass` or `fail` | HEAD equal to the runner's recorded commit; working tree clean |
 | archiver assigned | the verified commit is still HEAD of `<unit>` |
 | archiver `done` | `<base>` HEAD is a merge commit with the verified commit as an ancestor; working tree clean; branch `<unit>` still exists |
+
+A `blocked` report of any role gets no check: the step did not complete,
+and the worker must be able to ask its question whatever the state.
 
 The planner never commits. In a fix round it edits the change artifacts on
 the branch, and the runner commits them separately ("Update the `<unit>`
@@ -680,7 +687,8 @@ same.
 - A full-cycle simulation runs five sessions as processes. It covers a
   `fail` round through the planner and one fixed by the runner, a `blocked`
   answer, a revocation after a deadline, the escalation at the fifth failure,
-  and every refusal in D10 and D11.
+  and a planned unit without a planner.
+- The unit tests cover every refusal in D10 and D11.
 - The packing tests build the archive twice from copies with different modes,
   timestamps and file order, and compare the bytes.
 - The suite runs with `python3 -m unittest`, so it needs nothing beyond the

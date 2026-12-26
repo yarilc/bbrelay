@@ -18,7 +18,7 @@ Defines the workspace board through which one coordinator session and four worke
 - **THEN** every registration, unit and message is unchanged
 
 ### Requirement: Board discovery
-Every command other than `init` SHALL use the board named by `BBRELAY_ROOT`, or else the nearest `.bbrelay/board.json` found from the current directory upwards. Without a board it SHALL refuse with exit code 2 and name `bbrelay init`.
+Every command other than `init`, `skills status` and `skills remove` SHALL use the board named by `BBRELAY_ROOT`, or else the nearest `.bbrelay/board.json` found from the current directory upwards. Without a board it SHALL refuse with exit code 2 and name `bbrelay init`.
 
 #### Scenario: Command from a repository below the workspace root
 - **WHEN** a session runs `bbrelay status` from a repository directory below a workspace root that holds a board
@@ -29,7 +29,7 @@ Every command other than `init` SHALL use the board named by `BBRELAY_ROOT`, or 
 - **THEN** it exits with code 2 and its message names `bbrelay init`
 
 ### Requirement: Board version compatibility
-Board data SHALL be transient, and the CLI SHALL NOT upgrade a board. Every command, `init` included, SHALL refuse with exit code 2 a board whose `board.json` records a board format or a CLI version other than its own. The refusal SHALL name the board's values and the CLI's own, state that bbrelay does not upgrade boards, and name the steps to start a new board: remove `.bbrelay/` and run `bbrelay init`. The CLI SHALL NOT change such a board.
+Board data SHALL be transient, and the CLI SHALL NOT upgrade a board. Every command except `skills status` and `skills remove`, `init` included, SHALL refuse with exit code 2 a board whose `board.json` records a board format or a CLI version other than its own. The refusal SHALL name the board's values and the CLI's own, state that bbrelay does not upgrade boards, and name the steps to start a new board: remove `.bbrelay/` and run `bbrelay init`. The CLI SHALL NOT change such a board.
 
 #### Scenario: Board from another release
 - **WHEN** a command meets a board whose `board.json` records a CLI version other than its own

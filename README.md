@@ -321,8 +321,9 @@ outcome and the commits that each runner report recorded.
 For the operator, at an interactive terminal, with the unit name typed
 back:
 - `unit resume` grants an escalated unit five more rounds;
-- `unit abandon` closes an open unit without archiving it. Its branches stay
-  as they are, and the next unit becomes current.
+- `unit abandon` closes an open unit, current or queued, without archiving
+  it. Its branches stay as they are. When it was the current unit, the next
+  queued unit becomes current; a queued unit simply leaves the queue.
 
 ### `bbrelay skills status`
 

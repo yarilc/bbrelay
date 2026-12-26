@@ -140,7 +140,7 @@ The CLI SHALL embed the fingerprint of every file of every role skill that any b
 - **THEN** `join` accepts them
 
 ### Requirement: Skill status and removal
-`bbrelay skills status` SHALL list each role skill file in the three folders as current, outdated (it matches an earlier release), modified (it matches no release) or missing. `bbrelay skills remove` SHALL delete the role skill files that match a released fingerprint and report the others by path.
+`bbrelay skills status` SHALL list each role skill file in the three folders as current, outdated (it matches an earlier release), modified (it matches no release) or missing. `bbrelay skills remove` SHALL delete the role skill files that match a released fingerprint and report the others by path. Both SHALL work on the workspace root of a board of any version, or else on the current directory, and SHALL neither read nor change the board.
 
 #### Scenario: Status after an edit
 - **WHEN** the operator edited `.claude/skills/bbrelay-planner/SKILL.md` and runs `bbrelay skills status`
@@ -149,6 +149,10 @@ The CLI SHALL embed the fingerprint of every file of every role skill that any b
 #### Scenario: Removal with one modified copy
 - **WHEN** the operator runs `bbrelay skills remove` while one copy was edited
 - **THEN** every unmodified copy is deleted, and the edited copy remains and is reported
+
+#### Scenario: Status on a board from another release
+- **WHEN** `.bbrelay/board.json` records another CLI version and the operator runs `bbrelay skills status` in a subdirectory of the workspace root
+- **THEN** it exits with code 0, lists the copies of the workspace root, and leaves the board unchanged
 
 ### Requirement: Skill front matter
 Each role skill's `SKILL.md` SHALL declare in its front matter `name`, `description`, `license`, `compatibility`, `allowed-tools: Bash(bbrelay:*)` and `disable-model-invocation: true`.

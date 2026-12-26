@@ -120,10 +120,21 @@ Q1 phases A, B and B2 are recorded in design.md ("Harness matrix from the pinned
 - [x] 9.2 Make the freshness tests follow D15 (design D12): rewrite `test_cli_updated_without_skill_changes` so the board of the earlier CLI is removed and the newer CLI's `init` writes no role skill file and counts every copy as already current before `join` succeeds, and rename `test_cli_updated_with_changed_skills` after the scenario "Outdated copy". Align the freshness paragraph of `join` in `README.md`. Verify with `tests/test_skill_install.py` against the scenarios of "Freshness by content".
 - [x] 9.3 Run the suite, `openspec validate --all --strict` and `git diff --check`, and record the checks of 9.1 and 9.2 in `docs/validation.md`.
 
+## 10. Text corrections from the second verification
+
+The second verification found texts narrower than the CLI. The operator chose, on 2026-12-26, to correct the texts and keep the behavior.
+
+- [x] 10.1 Align "Verifier handover state" with design D11: only `pass` and `fail` get the Git checks, and a `blocked` report gets none. Verify with `tests/test_git_checks.py` against the scenarios "Verifier changes a file" and "Verifier blocked": on a modified tree, `pass` and `fail` are refused and `blocked` is accepted.
+- [x] 10.2 Except `skills status` and `skills remove` from "Board discovery" and "Board version compatibility", as design D12 states, and state in "Skill status and removal" that both work on the workspace root of a board of any version, or else on the current directory. Verify with `tests/test_skill_install.py` against the scenario "Status on a board from another release".
+- [x] 10.3 Let "Operator resume and abandon" close a queued unit as well as the current one, as the CLI does (design D9), and align the `unit abandon` paragraph of `README.md`. Verify with `tests/test_transitions.py` against the scenario "Abandon a queued unit", and with `tests/test_readme.py`.
+- [x] 10.4 Correct design D16: the group simulation covers the cases of task 8.1, and the unit tests cover every refusal of D10 and D11. Add the Windows half of "Two hosts, one archive" to the follow-ups after closure.
+- [x] 10.5 Run the suite, `openspec validate --all --strict` and `git diff --check`, and record the checks of group 10 in `docs/validation.md`.
+
 ## Follow-up after closure
 
 - First real group run on one workspace: five sessions on at least three different harnesses, with one unit taken through a failed round to archive. The sessions get `bbrelay` from `bbrelay-toolchain`, or from this checkout's `bin/` on `PATH`. Record the idle wake-ups per hour of each harness, and check that the 3600 s and 260 s timeouts hold. Check the scenarios "No permission prompt on the CLI" and "No automatic loading" in a Claude Code, a Pi and a Codex session, and "Explicit invocation in Codex".
 - Q2: measure the `wait` latency for writes from a process on the macOS host, and through WSL `/mnt/c`.
+- The Windows half of the scenario "Two hosts, one archive": on a Windows host, pack the same commit with `tools/pack.py` under a Windows Python, from a checkout with `core.autocrlf=true`, and compare the SHA-256 with the archive of a Linux host (`docs/validation.md`, task 7.2).
 
 ## Workflow follow-up
 

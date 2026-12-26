@@ -231,6 +231,26 @@ class OperatorAbandonTest(GroupTestCase):
         self.assertEqual(git(repository, "rev-parse", "add-foo"), branch)
         self.cli_report("runner", "done", code=2)
 
+    def test_abandon_a_queued_unit(self):
+        # Task 10.3: abandoning a queued unit drops it from the queue (design D9).
+        self.unit_add("add-foo", "--planned")
+        self.unit_add("fix-bar")
+        self.cli_assign("runner")
+        before = self.state()
+        opened, allowed = before.open.label, before.current.allowed
+        code, output = run_at_terminal(("unit", "abandon", "fix-bar"), self.root, "fix-bar")
+        self.assertEqual(code, 0, output)
+        self.assertIn("The current unit is now add-foo.", output)
+        state = self.state()
+        self.assertEqual(state.unit_by_name["fix-bar"].status, "abandoned")
+        self.assertEqual(state.current.name, "add-foo")
+        self.assertEqual(state.holder, "runner")
+        self.assertEqual(state.open.label, opened)
+        self.assertEqual(state.current.allowed, allowed)
+        self.assertIn("Queue: empty", self.run_cli("status").stdout)
+        self.cli_report("runner", "done")
+        self.assertEqual(self.allowed(), WORKERS[:3])
+
     def test_wrong_confirmation_changes_nothing(self):
         self.unit_add("add-foo")
         before = self.tree()

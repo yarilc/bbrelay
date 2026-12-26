@@ -112,7 +112,7 @@ Each verifier `fail` on a unit SHALL count as one round. After the fifth round t
 - **THEN** `status` shows the unit as escalated, and `bbrelay assign planner` exits with code 2 and names `unit resume` and `unit abandon`
 
 ### Requirement: Operator resume and abandon
-`bbrelay unit resume <name>` SHALL grant an escalated unit five more rounds. `bbrelay unit abandon <name>` SHALL close the current unit without archiving it and leave its branches unchanged. Both SHALL require the operator to type the unit name at an interactive terminal, SHALL refuse with exit code 2 without one, and SHALL record the event in the log.
+`bbrelay unit resume <name>` SHALL grant an escalated unit five more rounds. `bbrelay unit abandon <name>` SHALL close an open unit, current or queued, without archiving it and leave its branches unchanged. Both SHALL require the operator to type the unit name at an interactive terminal, SHALL refuse with exit code 2 without one, and SHALL record the event in the log.
 
 #### Scenario: Resume after escalation
 - **WHEN** the operator runs `bbrelay unit resume add-foo` at a terminal and types `add-foo`
@@ -121,6 +121,10 @@ Each verifier `fail` on a unit SHALL count as one round. After the fifth round t
 #### Scenario: Abandon
 - **WHEN** the operator abandons the current unit `add-foo` while `fix-bar` is queued
 - **THEN** `add-foo` is closed as abandoned, its branch `add-foo` is unchanged, and `fix-bar` becomes current
+
+#### Scenario: Abandon a queued unit
+- **WHEN** the operator abandons the queued unit `fix-bar` while the runner holds the turn on the current unit `add-foo`
+- **THEN** `fix-bar` is closed as abandoned and leaves the queue, and `add-foo` stays current with its open assignment and its frontier unchanged
 
 ### Requirement: Planner handover state
 A planner `done` report on a unit with repositories SHALL be accepted only when, in every repository of the unit, HEAD is the commit recorded at the assignment and every change lies below `openspec/changes/<unit>/`. Otherwise the report SHALL be refused with exit code 2, naming each violation.
@@ -145,11 +149,15 @@ A runner `done` report on a unit with repositories SHALL be accepted only when e
 - **THEN** the report is published with each repository's HEAD commit, and `status` shows them
 
 ### Requirement: Verifier handover state
-A verifier report SHALL be accepted only when every repository of the unit still has the HEAD commit recorded by the last runner `done` report and a clean working tree. A `pass` SHALL hold only for those commits.
+A verifier `pass` or `fail` report SHALL be accepted only when every repository of the unit still has the HEAD commit recorded by the last runner `done` report and a clean working tree. A `pass` SHALL hold only for those commits. A verifier `blocked` report SHALL get no Git check.
 
 #### Scenario: Verifier changes a file
 - **WHEN** the verifier reports `pass` while a unit repository has a modified file
 - **THEN** the report exits with code 2 and names the repository
+
+#### Scenario: Verifier blocked
+- **WHEN** the verifier reports `blocked` while a unit repository has a modified file
+- **THEN** the report is accepted and the coordinator holds the turn
 
 ### Requirement: Archiver assignment state
 An assignment to the archiver SHALL be accepted only when the last verifier report is `pass` and every repository of the unit still has the HEAD commit on branch `<unit>` that the verifier verified. Otherwise it SHALL be refused with exit code 2, naming the repositories whose HEAD moved.

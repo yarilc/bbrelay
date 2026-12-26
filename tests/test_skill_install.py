@@ -175,6 +175,26 @@ class StatusAndRemovalTest(InstallTestCase):
         shutil.rmtree(str(self.board.dir))
         self.assertEqual(set(self.skills_status().values()), {"current"})
 
+    def test_status_on_a_board_from_another_release(self):
+        # Task 10.2: the skill commands use only the board's location (design D12).
+        self.init_board()
+        description = json.loads(self.board.board_json.read_text(encoding="utf-8"))
+        description["cli_version"] = "0.0.9"
+        # Replace board.json rather than rewrite it: on virtiofs a file published
+        # with link() cannot be opened for writing (docs/validation.md).
+        replacement = self.temporary / "board.json"
+        replacement.write_text(json.dumps(description), encoding="utf-8")
+        os.replace(str(replacement), str(self.board.board_json))
+        before = self.tree()
+        below = self.root / "repo" / "deep"
+        below.mkdir(parents=True)
+        self.assertExit(self.run_cli("status", cwd=below), 2)
+        result = self.run_cli("skills", "status", cwd=below)
+        self.assertExit(result, 0)
+        self.assertIn("Role skills in %s:" % self.root, result.stdout)
+        self.assertIn("30 current.", result.stdout)
+        self.assertEqual(before, self.tree())
+
     def test_removal_with_one_modified_copy(self):
         self.init_board()
         edited = self.copy("bbrelay-runner/SKILL.md", ".claude/skills")

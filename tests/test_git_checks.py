@@ -128,8 +128,22 @@ class VerifierHandoverTest(HandoverTestCase):
         self.run_unit()
         self.cli_assign("verifier")
         (self.repo / "foo.txt").write_text("changed by the verifier\n", encoding="utf-8")
-        result = self.cli_report("verifier", "pass", code=2)
-        self.assertRefused(result, "repo-a: the working tree is not clean: foo.txt")
+        for outcome in ("pass", "fail"):
+            result = self.cli_report("verifier", outcome, code=2)
+            self.assertRefused(result, "repo-a: the working tree is not clean: foo.txt")
+            self.assertEqual(self.state().holder, "verifier")
+
+    def test_verifier_blocked(self):
+        # Task 10.1: a blocked report gets no Git check (design D11).
+        self.plan()
+        self.run_unit()
+        self.cli_assign("verifier")
+        (self.repo / "foo.txt").write_text("changed by the verifier\n", encoding="utf-8")
+        self.cli_report("verifier", "blocked")
+        state = self.state()
+        self.assertEqual(state.holder, "coordinator")
+        self.assertEqual(state.messages[-1].get("outcome"), "blocked")
+        self.assertEqual(state.current.allowed[-1], "verifier")
 
     def test_verifier_after_a_new_commit(self):
         self.plan()
