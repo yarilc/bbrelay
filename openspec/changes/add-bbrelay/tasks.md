@@ -8,22 +8,22 @@
 
 ## 2. Board core (`bbrelay-board`)
 
-- [ ] 2.1 Create `bin/bbrelay` (design D1): one Python 3.9+ file, standard library only, with the shebang `#!/usr/bin/env -S python3 -I`. It has subcommands, `--version`, and the exit codes `0`, `1`, `2`, `3` and `4`. Verify with `tests/test_cli.py`:
+- [x] 2.1 Create `bin/bbrelay` (design D1): one Python 3.9+ file, standard library only, with the shebang `#!/usr/bin/env -S python3 -I`. It has subcommands, `--version`, and the exit codes `0`, `1`, `2`, `3` and `4`. Verify with `tests/test_cli.py`:
   - `--version` prints `VERSION`;
   - an unknown command exits `2`;
   - a planted `json.py` in the current directory is not imported (requirement "Isolated execution").
-- [ ] 2.2 Implement `init`, board discovery through `BBRELAY_ROOT` or the upward search, and the format check (design D2, D15). Verify with `tests/test_board.py` that the requirements "Board creation", "Board discovery" and "Board format compatibility" behave as their scenarios state, including a second `init` that leaves an existing board unchanged.
-- [ ] 2.3 Implement message publication with `link()` and the header format (design D3). Verify with `tests/test_log.py`:
+- [x] 2.2 Implement `init`, board discovery through `BBRELAY_ROOT` or the upward search, and the format check (design D2, D15). Verify with `tests/test_board.py` that the requirements "Board creation", "Board discovery" and "Board format compatibility" behave as their scenarios state, including a second `init` that leaves an existing board unchanged.
+- [x] 2.3 Implement message publication with `link()` and the header format (design D3). Verify with `tests/test_log.py`:
   - a race test with two processes and 200 iterations gives exactly one complete message per number;
   - a reader never sees a partial message;
   - a malformed header is reported, never parsed as a message.
-- [ ] 2.4 Implement `join`, the session tokens, the heartbeat, `leave`, and `release` with its terminal confirmation (design D5). Verify with `tests/test_roles.py` against the scenarios of "One session per role", "Session token", "Heartbeat" and "Leaving and releasing a role". Use a pseudo-terminal for the confirmation, and include a concurrent `join` race between two processes.
-- [ ] 2.5 Implement the single turn token and `status` (design D4). Verify with `tests/test_status.py` against the scenarios of "Single turn token" and "Board status", including a foreign file in `log/`.
-- [ ] 2.6 Start `README.md` with an overview, the board layout, and the commands and exit codes added in this group. Verify with `tests/test_readme.py`: every documented command, option and exit code exists in `bbrelay --help` and its subcommand help.
+- [x] 2.4 Implement `join`, the session tokens, the heartbeat, `leave`, and `release` with its terminal confirmation (design D5). Verify with `tests/test_roles.py` against the scenarios of "One session per role", "Session token", "Heartbeat" and "Leaving and releasing a role". Use a pseudo-terminal for the confirmation, and include a concurrent `join` race between two processes.
+- [x] 2.5 Implement the single turn token and `status` (design D4). Verify with `tests/test_status.py` against the scenarios of "Single turn token" and "Board status", including a foreign file in `log/`.
+- [x] 2.6 Start `README.md` with an overview, the board layout, and the commands and exit codes added in this group. Verify with `tests/test_readme.py`: every documented command, option and exit code exists in `bbrelay --help` and its subcommand help.
 
 ## 3. Blocking wait (`bbrelay-board`)
 
-- [ ] 3.1 Implement `wait` (design D6):
+- [x] 3.1 Implement `wait` (design D6):
   - inotify on `log/` through `ctypes`, with a 2 s directory scan;
   - scan only when inotify is unavailable;
   - the result computed from the board state;
@@ -39,8 +39,8 @@
   - an expired deadline exits `4` for the coordinator.
 
   Skip the inotify cases on non-Linux hosts, with the reason.
-- [ ] 3.2 Verify the scenario "Report from another container": run the waiter in this session and the writer in a second container of the session engine (`--network=none`, the same workspace path bind-mounted). Record the latency in `docs/validation.md`. When the session has no usable engine, record the check as unavailable, with the reason.
-- [ ] 3.3 Document `wait`, its exit codes and the polling fallback in `README.md`. Verify with `tests/test_readme.py`.
+- [x] 3.2 Verify the scenario "Report from another container": run the waiter in this session and the writer in a second container of the session engine (`--network=none`, the same workspace path bind-mounted). Record the latency in `docs/validation.md`. When the session has no usable engine, record the check as unavailable, with the reason.
+- [x] 3.3 Document `wait`, its exit codes and the polling fallback in `README.md`. Verify with `tests/test_readme.py`.
 
 ## 4. Harness profiles (`bbrelay-board`)
 

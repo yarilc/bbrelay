@@ -10,3 +10,13 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Repository scaffolding: contributor guidelines, line ending rules and the
   version file.
+- `bin/bbrelay`, a single-file CLI with the board core: `init`, board
+  discovery through `BBRELAY_ROOT` or the upward search, the board format
+  check, message publication with `link()`, `join` with session tokens and
+  heartbeats, `leave`, the operator's `release`, the single turn token and
+  `status`.
+- `bbrelay wait`, which blocks on inotify with a 2-second scan fallback and
+  exits with `0` for a turn, `3` on an idle timeout and `4` on an expired
+  deadline.
+- The README with the overview, the board layout, the commands and the exit
+  codes.
