@@ -2,9 +2,9 @@
 
 ## 1. Repository scaffolding
 
-- [ ] 1.1 Add `.gitattributes` with `eol=lf` for `*.sh`, `*.py`, `*.json`, `*.md` and `bin/bbrelay`. Add `.gitignore` for `__pycache__/`, `*.pyc`, `.agents` and `.claude`. Verify that `git check-attr eol -- bin/bbrelay` reports `lf`, and that `git status` no longer lists `.agents/` or `.claude/`.
-- [ ] 1.2 Add `AGENTS.md` with the contributor guidelines of this repository and no Hull family block (design D17), and `CLAUDE.md` holding only `@AGENTS.md`. Add `VERSION` (`0.1.0`, design D14) and a Keep-a-Changelog `CHANGELOG.md` with an `[Unreleased]` section. Verify that `AGENTS.md` names Python 3.9 and the standard library as the only runtime, `python3 -m unittest` as the test command, and the release steps of group 7.
-- [ ] 1.3 Install the workspace privacy hooks from hull-core's script, without copying it: run `python3 -I ../hull-core/.github/scripts/privacy.py hooks install` from this checkout (design D17). Commit the scaffolding. Verify that `python3 -I ../hull-core/.github/scripts/privacy.py hooks status` reports the hooks as installed, and that the commit passed them.
+- [x] 1.1 Add `.gitattributes` with `eol=lf` for `*.sh`, `*.py`, `*.json`, `*.md` and `bin/bbrelay`. Add `.gitignore` for `__pycache__/`, `*.pyc`, `.agents` and `.claude`. Verify that `git check-attr eol -- bin/bbrelay` reports `lf`, and that `git status` no longer lists `.agents/` or `.claude/`.
+- [x] 1.2 Add `AGENTS.md` with the contributor guidelines of this repository and no Hull family block (design D17), and `CLAUDE.md` holding only `@AGENTS.md`. Add `VERSION` (`0.1.0`, design D14) and a Keep-a-Changelog `CHANGELOG.md` with an `[Unreleased]` section. Verify that `AGENTS.md` names Python 3.9 and the standard library as the only runtime, `python3 -m unittest` as the test command, and the release steps of group 7.
+- [x] 1.3 Install the workspace privacy hooks from hull-core's script, without copying it: run `python3 -I ../hull-core/.github/scripts/privacy.py hooks install` from this checkout (design D17). Commit the scaffolding. Verify that `python3 -I ../hull-core/.github/scripts/privacy.py hooks status` reports the hooks as installed, and that the commit passed them.
 
 ## 2. Board core (`bbrelay-board`)
 

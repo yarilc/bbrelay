@@ -1,0 +1,68 @@
+# Contributor guidelines
+
+bbrelay is a dependency-free CLI that coordinates several agent harness
+sessions on one workspace through a turn-based blackboard on the file system.
+These guidelines apply to every contributor, human or agent.
+
+## Runtime
+
+- `bin/bbrelay` is one Python file. It needs Python 3.9 or later and the
+  standard library only. Do not add third-party packages, and do not use
+  language features newer than Python 3.9.
+- The shebang is `#!/usr/bin/env -S python3 -I`. Keep isolated mode: agents
+  run the CLI from the workspace, where a planted module must not be
+  imported.
+- `git` is the only external program the CLI runs, for the handover checks.
+
+## Layout
+
+- `bin/bbrelay`: the CLI.
+- `share/bbrelay/skills/<name>/`: the role skills, found from the CLI's own
+  resolved path.
+- `tests/`: the unit tests, standard library `unittest` only.
+- `tools/`: maintainer scripts, such as the release packer.
+- `docs/validation.md`: the record of every check that a change ran.
+- `openspec/`: the specs and the changes that plan this repository.
+
+## Working on a change
+
+- Plan every change with OpenSpec under `openspec/changes/`, and keep the
+  specs, the design and the tasks in step with the code.
+- Write documentation, comments and commit messages in English.
+- Keep the board format stable. A format change ships with a migration in
+  `init` (design D15 of `add-bbrelay`).
+- Record each check that a change runs in `docs/validation.md`, with its
+  result, or as unavailable with the reason.
+
+## Tests
+
+Run the suite from the repository root:
+
+```bash
+python3 -m unittest
+```
+
+Tests use temporary boards and temporary Git repositories, never the
+workspace's own board. Tests that need Linux inotify skip elsewhere, with
+the reason.
+
+## Commits and pushes
+
+- Commit and merge locally. Push only when the maintainer asks.
+- Enable the privacy hooks on a pushing clone. When this checkout sits next
+  to `hull-core`, run `python3 -I ../hull-core/.github/scripts/privacy.py
+  hooks install` from here, and run `privacy.py check --ref <ref>` for every
+  branch and tag before pushing it.
+- Never commit workstation paths, personal data or credentials.
+
+## Releases
+
+1. Update `VERSION`, `CHANGELOG.md` and the version in `bin/bbrelay`.
+2. Run `python3 -I tools/fingerprints.py` to add the shipped skills'
+   fingerprints to the CLI.
+3. Run the suite.
+4. Pack with `python3 -I tools/pack.py`, which builds
+   `bbrelay-<version>.tar`.
+5. Tag `v<version>` on `main`.
+6. Publish a GitHub release with the archive and its `SHA256SUMS`. A
+   published asset is never replaced: a fix is a new version.

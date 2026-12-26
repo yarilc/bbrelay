@@ -1,0 +1,9 @@
+# Line endings stay LF on every checkout, so the release archive and the
+# skill fingerprints are the same on every host.
+*.sh text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+bin/bbrelay text eol=lf
+LICENSE text eol=lf
