@@ -3,6 +3,40 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## add-ci-and-release-workflows
+
+### Integration (2026-12-26)
+
+Environment: Linux `aarch64`, host Python 3.11.2. Host tests used a private
+0700 directory under `/tmp` (`/tmp/bbrelay-ci-unit`) because a TMPDIR below
+the workspace root lets `test_no_board` discover the active group board.
+Python 3.9.25 ran in the cached Rocky Linux 9 image `459155a169a0` with
+`--network=none --read-only`, the checkout bind-mounted read-only at the same
+path and a writable `/tmp` tmpfs.
+
+| Check | Result |
+| --- | --- |
+| Host `python3 -B -m unittest -v` | Pass: `Ran 258 tests in 112.684s`, `OK`, exit 0, 0 skipped. |
+| Python 3.9.25 `python3 -B -m unittest -v` in image `459155a169a0` | Pass: `Ran 258 tests in 92.302s`, `OK (skipped=28)`, exit 0. All 28 skips are `git is not installed on this host` (the existing git-dependent tests and `tests/test_privacy.py`); hosted CI covers them on Python 3.9. |
+| Python 3.12 suite and workflow matrix | **Unavailable locally:** Python 3.12 is not installed in this session (host is 3.11.2). Covered by hosted CI on `ubuntu-24.04`. |
+| `openspec validate add-ci-and-release-workflows --strict` | Pass: `Change 'add-ci-and-release-workflows' is valid` (exit 0, 0 errors, 0 warnings). |
+| `python3 -I -B .github/scripts/privacy.py ci` | Pass (exit 0). |
+| Static checks: `git diff --check "$(git hash-object -t tree /dev/null)" HEAD`, CRLF scan of `git ls-files -z`, `tools/pack.py --check-tag "v$(cat VERSION)"` | Pass: each exited 0, no CRLF files. |
+| `git check-attr eol -- .github/workflows/ci.yml .github/workflows/release.yml` | Pass: both `eol: lf`. |
+| Double packaging dry run into two folders with `sha256sum -c`, `cmp` and `privacy.py files` | Pass: both runs wrote `bbrelay-0.1.0.tar` with SHA-256 `63c2ca1f478e3b1f4047a0e36fc09c1fbacdcae7ddde590cebe171d46b2f7d87`, `sha256sum -c` reported `OK`, both `cmp` commands exited 0, `privacy.py files` on the archive and `SHA256SUMS` exited 0. |
+| Release steps with `GITHUB_REF_NAME=v0.1.0`: `pack.py --check-tag "$tag"`, `pack.py --output dist`, `sha256sum -c SHA256SUMS`, `pack.py --extract-notes "$version"`, `privacy.py files "dist/bbrelay-$version.tar" dist/SHA256SUMS "$RUNNER_TEMP/RELEASE_NOTES.md"` | Pass: each exited 0; local `dist/` was removed afterwards. |
+| `python3 -I -B .github/scripts/privacy.py hooks install` and `hooks status` in a disposable clone under `.scratch/add-ci-and-release-workflows/clone/hooks` | Pass: `Managed Git hooks are installed.` and `Managed Git hooks are current.`, exit 0; hook files `bbrelay-privacy.py` and `bbrelay-privacy.json` installed. The live checkout's hooks were not changed. |
+| `python3 -I -B .github/scripts/privacy.py check --ref refs/heads/add-ci-and-release-workflows` | Pass (exit 0). |
+| `git diff --check main` | Pass (exit 0). |
+| `actionlint` | **Unavailable locally:** `actionlint` is not installed in this session. |
+| GitHub-only steps: provenance attestation, `gh release create --verify-tag`, the required `verify` status check and hosted CI on Python 3.12 | **Unavailable locally:** they run on GitHub; the first tag push exercises the release workflow and the maintainer makes `verify` the required check of `main`. |
+
+`tests/test_workflows.py` passed its CI and release invariant checks and its
+negative temporary-copy checks (a tag-pinned `actions/checkout@v7`, a dropped
+`if: always()`, and a `${{ github.event }}` interpolation all failed the
+checker). `tests/test_privacy.py` covered over the privacy script and
+`tests/test_pack.py` the `--check-tag` / `--extract-notes` flags; all passed.
+
 ## add-log-follow
 
 ### Integration (2026-12-26)

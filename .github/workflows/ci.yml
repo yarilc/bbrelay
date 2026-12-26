@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Check publication privacy
+        env:
+          BBRELAY_PRIVACY_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 -I -B .github/scripts/privacy.py ci
+
+      - name: Static checks and release metadata
+        run: |
+          set -Eeuo pipefail
+          git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+          bad=$(git ls-files -z | xargs -0 grep -lI $'\r' -- || true)
+          if [ -n "$bad" ]; then
+            printf 'CRLF line endings in:\n%s\n' "$bad" >&2
+            exit 1
+          fi
+          python3 -I -B tools/pack.py --check-tag "v$(cat VERSION)"
+
+      - name: Packaging dry run
+        run: |
+          set -Eeuo pipefail
+          for run in one two; do
+            rm -rf "$RUNNER_TEMP/dist-$run"
+            python3 -I -B tools/pack.py --output "$RUNNER_TEMP/dist-$run"
+            (cd "$RUNNER_TEMP/dist-$run" && sha256sum -c SHA256SUMS)
+          done
+          cmp "$RUNNER_TEMP/dist-one/SHA256SUMS" "$RUNNER_TEMP/dist-two/SHA256SUMS"
+          cmp "$RUNNER_TEMP/dist-one"/bbrelay-*.tar "$RUNNER_TEMP/dist-two"/bbrelay-*.tar
+          python3 -I -B .github/scripts/privacy.py files \
+            "$RUNNER_TEMP/dist-one"/bbrelay-*.tar "$RUNNER_TEMP/dist-one/SHA256SUMS"
+
+  tests:
+    name: tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.12']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python ${{ matrix.python }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Run the unit suite
+        run: python3 -B -m unittest -v
+
+  verify:
+    name: verify
+    needs: [checks, tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every check to have succeeded
+        run: |
+          set -Eeuo pipefail
+          test "${{ needs.checks.result }}" = success
+          test "${{ needs.tests.result }}" = success

@@ -111,6 +111,20 @@ class ReadmeTest(BoardTestCase):
         self.assertIn("Remove `.bbrelay/` at the workspace root and run `bbrelay init` there",
                       upgrades)
 
+    def test_ci_release_verification_and_pack_flags_are_documented(self):
+        install = " ".join(self.section("## Installation").split())
+        self.assertIn("gh attestation verify bbrelay-<version>.tar --repo yarilc/bbrelay",
+                      install)
+        self.assertIn("integrity only, not its provenance", install)
+        development = " ".join(self.section("## Development").split())
+        self.assertIn(".github/workflows/ci.yml", development)
+        self.assertIn("required status check of `main`", development)
+        self.assertIn("Python 3.9 and 3.12", development)
+        releasing = " ".join(self.section("## Releasing").split())
+        for text in ("--check-tag", "--extract-notes", ".github/workflows/release.yml",
+                     "gh release create --verify-tag", "build provenance"):
+            self.assertIn(text, releasing)
+
     def test_exit_codes_match_the_cli(self):
         documented = EXIT_ROW.findall(self.readme)
         listed = re.findall(r"(?m)^  ([0-9])  \S", self.help_text())
