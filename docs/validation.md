@@ -34,6 +34,25 @@ in the Rocky Linux 9 image. Results:
 
 The 19 skipped tests are the ones that need git, as in group 5.
 
+**Task 7.2, "Two hosts, one archive".** A fresh clone of commit `41d9af2`
+was packed three times, with the repository's own `tools/pack.py`:
+
+| Where | Python | SHA-256 of `bbrelay-0.1.0.tar` |
+| --- | --- | --- |
+| this session's container | 3.11.2 | `9a3e978c50c26644df742573d5aa7117d2c02899838288cd66aae57ab6a9497b` |
+| Rocky Linux 9 image | 3.9.25 | `9a3e978c50c26644df742573d5aa7117d2c02899838288cd66aae57ab6a9497b` |
+| the session's documentation image | 3.12.3 | `9a3e978c50c26644df742573d5aa7117d2c02899838288cd66aae57ab6a9497b` |
+
+The three archives are identical. Each image ran with `--network=none`
+and the clone mounted at the same path. Every later commit that changes
+`LICENSE`, `bin/bbrelay`, `VERSION` or a role skill changes this digest.
+
+A Windows host was not available, so the Windows half of the scenario was
+not run. Two measures cover it: `.gitattributes` keeps every shipped file LF
+on every checkout, and `tools/pack.py` refuses CRLF line endings. The bytes
+also ignore the checkout's modes and timestamps, as `tests/test_pack.py`
+shows.
+
 ### Group 6: role skills (2026-12-26)
 
 - `tests/test_skills.py` (task 6.1) reads the five skills. It checks the
