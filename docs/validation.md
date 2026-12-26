@@ -5,6 +5,40 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Archive (2026-12-26)
+
+The second verification with `openspec-verify-change` found no critical
+issue, three warnings and three suggestions, with 41/41 tasks complete
+after group 10. Group 10 corrected the texts of the verifier warning and of
+the three suggestions, and made the Windows half of "Two hosts, one
+archive" a follow-up after closure. The third warning, the harness and
+real-host scenarios, stays with the follow-ups after closure in `tasks.md`.
+
+The last full suite ran on `feb7de0`, as recorded for task 10.5. The archive
+changes no file that the CLI, `tools/pack.py` or the tests read, so the
+suite was not run again.
+
+The four delta specs add new capabilities with ADDED requirements only. The
+sync created one main spec for each, with the delta's Purpose and
+requirements unchanged; a diff of each main spec against its delta, below
+the title, showed no difference:
+
+| Main spec | Requirements | Scenarios |
+| --- | --- | --- |
+| `openspec/specs/bbrelay-board/spec.md` | 15 | 35 |
+| `openspec/specs/bbrelay-cycle/spec.md` | 16 | 33 |
+| `openspec/specs/bbrelay-release/spec.md` | 6 | 9 |
+| `openspec/specs/bbrelay-skills/spec.md` | 16 | 31 |
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --specs` | 4 items, passed |
+| `openspec validate --all --strict`, before the move | 5 items, passed |
+| `openspec validate --all --strict`, after the move | 4 items, passed |
+| `openspec list --json`, after the move | no active change |
+
+The change moved to `openspec/changes/archive/2026-12-26-add-bbrelay/`.
+
 ### Group 10: text corrections from the second verification (2026-12-26)
 
 The second verification found texts narrower than the CLI, and probes on a
