@@ -89,9 +89,31 @@ class WaitTest(BoardTestCase):
         self.assertLess(time.time() - started, 10)
         self.assertIn("the runner's assignment on add-foo", result.stdout)
         self.assertIn(deadline, result.stdout)
+        self.assertIn("`bbrelay revoke`", result.stdout)
         again = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
                              "--timeout", "30")
         self.assertExit(again, 4)
+
+    def test_wait_again_after_a_deadline_exits_4_at_once(self):
+        self.assign("runner", deadline=bbrelay.iso(time.time() - 1))
+        for _ in range(2):
+            started = time.time()
+            result = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                                  "--timeout", "60")
+            self.assertExit(result, 4)
+            self.assertLess(time.time() - started, 10)
+            self.assertIn("until a report or `bbrelay revoke` closes it", result.stdout)
+            self.assertNotIn("wait again", result.stdout)
+
+    def test_late_report_closes_an_expired_assignment(self):
+        assignment = self.assign("runner", deadline=bbrelay.iso(time.time() - 1))
+        self.assertExit(self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                                     "--timeout", "5"), 4)
+        self.report("runner", "done", assignment)
+        result = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                              "--timeout", "5")
+        self.assertExit(result, 0)
+        self.assertIn("done report from the runner on add-foo", result.stdout)
 
     def test_deadline_does_not_wake_the_worker(self):
         self.assign("planner", deadline=bbrelay.iso(time.time() - 60))

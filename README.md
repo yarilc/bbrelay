@@ -222,7 +222,9 @@ mistake. The board stores only a digest of the token.
 `join` refuses, with exit code 2, when the role skills in the harness's
 skill folder differ from the CLI's after normalization, and names the files
 and `bbrelay init`. No skill file carries the bbrelay version, so a release
-that does not change a skill leaves its copies valid. `join` also refuses a
+that does not change a skill leaves its copies unchanged: the `init` that
+starts the new board after the update writes none of them (see
+"Upgrades"). `join` also refuses a
 worker whose harness folder lacks the role's OpenSpec skills (see "Setting
 up a group").
 
@@ -373,8 +375,12 @@ refused assignment names them.
   unit is escalated, and `assign` refuses until the operator runs
   `bbrelay unit resume <name>` or `bbrelay unit abandon <name>`.
 - **Deadlines and revocation:** an assignment with `--deadline` wakes the
-  coordinator's `wait` with exit code 4 when it expires. The coordinator
-  then revokes the assignment or keeps waiting.
+  coordinator's `wait` with exit code 4 when it expires. Until a report or
+  `bbrelay revoke` closes the assignment, every `wait` of the coordinator
+  exits with 4 at once. The coordinator asks the operator and revokes the
+  assignment; to give the worker more time, it assigns the step again with
+  a new deadline. The worker's report on the revoked assignment is refused,
+  and its next `wait` delivers the new one.
 
 ### Git checks
 

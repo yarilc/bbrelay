@@ -43,6 +43,13 @@ The coordinator skill SHALL make the session queue the units that the operator a
 - **WHEN** the verifier reports the fifth `fail` on the current unit
 - **THEN** the coordinator tells the operator that the unit is escalated and names `unit resume` and `unit abandon`
 
+### Requirement: Coordinator after a deadline
+When a deadline expires, the coordinator skill SHALL make the session ask the operator and revoke the assignment before it waits again. It SHALL give the worker more time only by assigning the step again with a new deadline.
+
+#### Scenario: Deadline expired
+- **WHEN** the coordinator's `wait` exits with code 4
+- **THEN** it asks the operator, then runs `bbrelay revoke`, and assigns the step again with a new deadline when the operator gives the worker more time; it runs no `wait` while the expired assignment is open
+
 ### Requirement: Role contracts
 Each role skill SHALL state its role contract:
 - the coordinator edits no repository;
@@ -118,15 +125,15 @@ The CLI SHALL embed the fingerprint of every file of every role skill that any b
 - **THEN** the tests fail and name that file
 
 ### Requirement: Freshness by content
-`join` SHALL refuse with exit code 2 when a role skill in the session harness's folder differs, after normalization, from the CLI's own text, and SHALL name `bbrelay init`. Skill files SHALL carry no bbrelay version, so a release that does not change a skill SHALL leave its copies valid.
+`join` SHALL refuse with exit code 2 when a role skill in the session harness's folder differs, after normalization, from the CLI's own text, and SHALL name `bbrelay init`. Skill files SHALL carry no bbrelay version, so a release that does not change a skill SHALL leave its copies unchanged: the `init` that starts the new board after an update (see "Board version compatibility") SHALL write none of them.
 
-#### Scenario: CLI updated with changed skills
-- **WHEN** the installed CLI was updated to a release that changed `bbrelay-runner` and a session joins as runner before `init` ran again
+#### Scenario: Outdated copy
+- **WHEN** the board was created by the installed CLI, the `bbrelay-runner` copy in the session harness's folder holds the text an earlier release shipped, and a session joins as runner
 - **THEN** `join` exits with code 2, names the outdated file and `bbrelay init`, and registers nothing
 
 #### Scenario: CLI updated without skill changes
-- **WHEN** the installed CLI was updated to a release that changed no role skill and a session joins
-- **THEN** `join` succeeds without `init`
+- **WHEN** the installed CLI was updated to a release that changed no role skill, and the operator removed `.bbrelay/` and ran `bbrelay init`
+- **THEN** `init` writes no role skill file and counts every copy as already current, and a session that joins is accepted
 
 #### Scenario: Windows line endings
 - **WHEN** the copies in the session harness's folder have CRLF line endings and are otherwise identical to the CLI's text

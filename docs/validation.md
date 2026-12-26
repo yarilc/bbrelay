@@ -5,6 +5,61 @@ reason. Newer entries come first within each change.
 
 ## add-bbrelay
 
+### Group 9: fixes from the verification (2026-12-26)
+
+The verification of the change found two texts that contradicted the
+implementation. The operator chose, on 2026-12-26, to correct the texts and
+keep the behavior.
+
+**Task 9.1.** After a deadline, `wait` returns `4` at once to the
+coordinator on every call, so the code-4 message, the README and the
+coordinator skill could not offer to wait again for the report. A probe
+before the fix: with a 1-second deadline expired, each `wait --timeout 30`
+of the coordinator exited `4` in about 0.05 s. The message now names
+`bbrelay revoke` and says that more time means assigning the step again
+with a new deadline. The README and the coordinator skill say the same
+(design D6, D10). The coordinator skill has 59 lines. Its fingerprint was
+rebuilt, since no release has shipped it yet.
+
+- `tests/test_wait.py` adds "Wait again after a deadline": two more `wait`
+  calls with `--timeout 60` each exit `4` at once. It also checks that a
+  late report closes the expired assignment, and that the message names
+  `bbrelay revoke`.
+- `tests/test_skills.py` checks the coordinator's deadline step and that
+  no text offers to keep waiting.
+
+**Task 9.2.** The scenario "CLI updated without skill changes" said that
+`join` succeeds without `init`, which "Board version compatibility" rules
+out. It now says that the `init` of the new board writes no role skill
+file (design D12, D15). The scenario "CLI updated with changed skills" is
+now "Outdated copy", since an update's board refusal comes before the skill
+check.
+
+- `tests/test_skill_install.py`: the earlier board is refused by the newer
+  CLI and removed. The newer `init` prints "0 files written, 30 already
+  current", and the 30 copies keep their inode, modification time and
+  bytes before `join` succeeds. The outdated copy is the text of an
+  earlier release, written after that board's `init`.
+
+**Task 9.3.** Suite results, with `TMPDIR` on the workspace scratch mount:
+
+| Part | Modules | Result |
+| --- | --- | --- |
+| A | `test_cli`, `test_board`, `test_readme`, `test_harness`, `test_units`, `test_skills`, `test_fingerprints`, `test_skill_paths`, `test_pack` | 84 tests, OK, none skipped |
+| B | `test_log`, `test_roles` | 20 tests, OK, none skipped |
+| C | `test_status`, `test_wait`, `test_cycle`, `test_group` | 43 tests, OK, none skipped |
+| D | `test_transitions`, `test_git_checks`, `test_skill_install` | 63 tests, OK, none skipped |
+| Python 3.9.25 | the whole suite, in the Rocky Linux 9 image as for task 8.2 | 210 tests, OK, 20 skipped |
+
+The host had Python 3.11.2 and git 2.39.5. The image has no git, so its 20
+skipped tests are the ones that need git; a write to `/` there failed with
+"Read-only file system".
+
+| Check | Result |
+| --- | --- |
+| `openspec validate --all --strict` | 1 item, passed |
+| `git diff --check` over the working tree | no output, exit 0 |
+
 ### Group 8: integration and final run (2026-12-26)
 
 **Reports name their assignment.** Writing the simulation showed that a

@@ -337,6 +337,11 @@ do not need the token.
 - Exit codes: `0` your turn (the message and the role card are printed), `3`
   idle timeout (call `wait` again), `4` a deadline expired (coordinator only),
   `2` the command was refused, `1` an internal error.
+- While an expired assignment stays open, every `wait` of the coordinator
+  exits `4` at once, since its result depends only on the board. The
+  message names `bbrelay revoke`. A deadline is not extended: the
+  coordinator revokes the assignment, and to give the worker more time it
+  assigns the step again with a new deadline (D10).
 - `--timeout` defaults to the value in the harness profile (D7).
 
 ### D7. Harness profiles inside the CLI (Confirmed)
@@ -449,7 +454,14 @@ For example:
   report `done` without changes.
 
 - `revoke` lets the coordinator close an open assignment, for example after
-  its deadline expires.
+  its deadline expires. After a deadline, `revoke` comes first in every
+  case: to give the worker more time, the coordinator assigns the step again
+  with a new deadline. The worker's report on the revoked assignment is
+  refused, and its next `wait` delivers the new one (found by the
+  verification; operator decision, 2026-12-26).
+- **Alternative: a command that extends an open deadline.** Not taken:
+  revoking and assigning again give the worker more time with the existing
+  commands, and `wait` stays a function of the board alone.
 - `report` names the assignment it answers with `--assignment <number>`, and
   refuses when that assignment is not the open one. Without it, a late
   report on a revoked assignment would close a new assignment to the same
@@ -506,7 +518,8 @@ harness's folder with the CLI's own text and refuses when they differ, naming
 `bbrelay init`. The comparison ignores a UTF-8 BOM and CRLF line endings,
 which a Windows checkout with `core.autocrlf` adds. No skill file carries the
 bbrelay version, so a release that does not change a skill leaves its copies
-valid and needs no `init`. OpenSpec 2.x made both choices:
+unchanged: the `init` that starts the new board after the update (D15)
+writes none of them. OpenSpec 2.x made both choices:
 - deciding freshness from a version line missed hand-edited bodies, so it
   compares content (`src/core/update.ts`);
 - it dropped the per-release `generatedBy` line, so a release that does not
@@ -541,7 +554,7 @@ on the current directory, so they also work during an upgrade (D15).
 **Rejected alternative: a manifest with a version stamp.** An earlier draft
 of this design had `.bbrelay/skills.json` with each copy's hash, plus
 `metadata.bbrelay-version` in each skill. The manifest is lost with the
-board, and the stamp forces an `init` after every release, even one that
+board, and the stamp rewrites every copy at every release, even one that
 leaves the skills unchanged.
 
 **OpenSpec skills.** `join` also checks that the OpenSpec skills of the role

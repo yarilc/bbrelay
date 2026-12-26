@@ -35,8 +35,10 @@ turns on this workspace through the `bbrelay` CLI, one per role.
     runner when the fix fits the plan;
   - `blocked`: answer in a new assignment, or ask the operator when only
     the operator can decide.
-- When `wait` exits with code 4, a deadline expired: ask the operator
-  whether to revoke the assignment with `bbrelay revoke` or to keep waiting.
+- When `wait` exits with code 4, a deadline expired: ask the operator, then
+  run `bbrelay revoke`; for more time, assign the step again with a new
+  `--deadline`. Before revoking, do not `wait`: it exits with 4 at once. If
+  `revoke` finds no open assignment, the report arrived: `wait` delivers it.
 - When a unit is escalated after its fifth failed verification, tell the
   operator, naming `bbrelay unit resume <name>` and
   `bbrelay unit abandon <name>`, which only the operator runs.

@@ -212,11 +212,14 @@ class FreshnessTest(InstallTestCase):
         self.assertEqual(sorted(path.name for path in self.board.roles.iterdir()), [])
         return result
 
-    def test_cli_updated_with_changed_skills(self):
+    def test_outdated_copy(self):
+        # The installed CLI ships today's runner skill and knows EARLIER as a release.
         cli, skill = self.releases()
-        self.init_board()
-        self.assertExit(self.run_cli("init", cli=cli), 0)
         skill.write_bytes(shipped(RUNNER))
+        self.assertExit(self.run_cli("init", cli=cli), 0)
+        add_openspec_skills(self.root)
+        # After that board's `init`, the copy goes back to the earlier release's text.
+        self.copy(RUNNER).write_bytes(EARLIER)
         result = self.run_cli("join", "runner", "--harness", "codex", cli=cli)
         self.assertExit(result, 2)
         self.assertIn("%s (outdated)" % RUNNER, result.stderr)
@@ -228,12 +231,21 @@ class FreshnessTest(InstallTestCase):
 
     def test_cli_updated_without_skill_changes(self):
         self.init_board()
-        shutil.rmtree(str(self.board.dir))
+        copies = [self.copy(relative, folder)
+                  for folder in FOLDERS for relative in bbrelay.skill_paths()]
+        before = [(path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes())
+                  for path in copies]
         newer = cli_copy(self.temporary / "newer", version="0.1.1")
-        elsewhere = self.temporary / "elsewhere"
-        elsewhere.mkdir()
-        self.assertExit(self.run_cli("init", cwd=elsewhere, cli=newer), 0)
-        os.replace(str(elsewhere / ".bbrelay"), str(self.board.dir))
+        # The newer release refuses the earlier board (design D15).
+        refused = self.run_cli("join", "runner", "--harness", "claude-code", cli=newer)
+        self.assertExit(refused, 2)
+        shutil.rmtree(str(self.board.dir))
+        result = self.run_cli("init", cli=newer)
+        self.assertExit(result, 0)
+        self.assertIn("0 files written, 30 already current", result.stdout)
+        after = [(path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes())
+                 for path in copies]
+        self.assertEqual(after, before)
         description = json.loads(self.board.board_json.read_text(encoding="utf-8"))
         self.assertEqual(description["cli_version"], "0.1.1")
         result = self.run_cli("join", "runner", "--harness", "claude-code", cli=newer)

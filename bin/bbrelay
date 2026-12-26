@@ -912,7 +912,7 @@ RELEASED_FINGERPRINTS = {
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-coordinator/SKILL.md": (
-        "08ff5a6e0b3d162cfc95483b8894f7295ea0ae620e68bce21bf029232d77ec65",
+        "1e42a48472856f82e41a31d421230f0939ef1f124e31567890c89595699bca2a",
     ),
     "bbrelay-coordinator/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
@@ -1902,7 +1902,9 @@ def print_turn(result, card):
     kind, message = result
     if kind == "deadline":
         print("Deadline expired: the %s's assignment on %s (message %s) was due at %s. "
-              "Revoke it with `bbrelay revoke`, or wait again for the report."
+              "`wait` exits with 4 at once until a report or `bbrelay revoke` closes it. "
+              "Revoke it; to give the worker more time, assign the step again with a new "
+              "deadline."
               % (message.get("to"), message.get("unit", "no unit"), message.label,
                  message.get("deadline")))
         code = EXIT_DEADLINE

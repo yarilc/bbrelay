@@ -121,7 +121,7 @@ At any time the turn SHALL belong to the coordinator, or to the one worker named
 - **THEN** `wait` returns within five seconds of the message becoming visible
 
 ### Requirement: Wait exit codes
-`wait` SHALL exit with `0` when the caller holds the turn, printing the message that gave it the turn, `3` when `--timeout` elapsed without a change, `4` when an open assignment's deadline expired (coordinator only), `2` when it refuses, and `1` on an internal error. On `3` it SHALL print one line.
+`wait` SHALL exit with `0` when the caller holds the turn, printing the message that gave it the turn, `3` when `--timeout` elapsed without a change, `4` when an open assignment's deadline expired (coordinator only), `2` when it refuses, and `1` on an internal error. On `3` it SHALL print one line. While an open assignment's deadline has expired, every `wait` of the coordinator SHALL exit with `4` at once, until a report or `bbrelay revoke` closes the assignment, and SHALL name `bbrelay revoke`.
 
 #### Scenario: Idle timeout
 - **WHEN** a worker runs `wait --timeout 60` and nothing is assigned to it within 60 seconds
@@ -129,7 +129,11 @@ At any time the turn SHALL belong to the coordinator, or to the one worker named
 
 #### Scenario: Deadline expired
 - **WHEN** the coordinator is blocked in `wait` and the open assignment's deadline passes without a report
-- **THEN** `wait` exits with code 4 and names the worker and the deadline
+- **THEN** `wait` exits with code 4 and names the worker, the deadline and `bbrelay revoke`
+
+#### Scenario: Wait again after a deadline
+- **WHEN** the open assignment's deadline has expired and the coordinator runs `wait --timeout 60` again
+- **THEN** `wait` exits with code 4 at once, without waiting for the timeout
 
 ### Requirement: Harness identification
 `join` SHALL identify the session's harness among the supported harnesses. It SHALL use `--harness <id>` when given, else the `AI_AGENT` variable, else the harness's own environment variables. When none applies it SHALL refuse with exit code 2 and list the supported ids: `claude-code`, `codex`, `opencode`, `pi`, `antigravity-cli` and `rovodev`.

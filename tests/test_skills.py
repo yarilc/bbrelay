@@ -136,6 +136,13 @@ class SkillFilesTest(unittest.TestCase):
                      "ask the operator when only the operator can decide"):
             self.assertIn(text, body)
 
+    def test_coordinator_after_a_deadline(self):
+        body = flat(split(self.read("coordinator"))[1])
+        self.assertIn("ask the operator, then run `bbrelay revoke`; for more time, assign the "
+                      "step again with a new `--deadline`. Before revoking, do not `wait`: it "
+                      "exits with 4 at once.", body)
+        self.assertNotIn("keep waiting", body)
+
     def test_skills_stay_short(self):
         for role in bbrelay.ROLES:
             with self.subTest(role=role):
