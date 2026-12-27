@@ -12,6 +12,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   scan, so a board removed during a scan ends the follow with the removal
   refusal instead of `cannot read .../board.json`, and a unit follow whose
   board is being removed no longer refuses the unit as unknown.
+- `README.md` no longer says that every command refuses a board from
+  another version: `bbrelay skills status` and `bbrelay skills remove`
+  never read the board.
 
 ## [0.2.0] - 2026-12-26
 
