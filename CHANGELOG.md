@@ -6,6 +6,12 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `bbrelay log --follow` reads `board.json` through one open file on each
+  scan, so a board removed during a scan ends the follow with the removal
+  refusal instead of `cannot read .../board.json`.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

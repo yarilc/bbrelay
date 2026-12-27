@@ -230,23 +230,32 @@ class Board:
         return self.roles / (role + ".alive")
 
 
+def parse_board_description(board, data):
+    try:
+        parsed = json.loads(data.decode("utf-8"))
+    except ValueError as error:
+        raise Refusal("cannot read %s: %s" % (board.board_json, error))
+    if not isinstance(parsed, dict):
+        raise Refusal("%s is not a board description" % board.board_json)
+    return parsed
+
+
 def read_board_description(board):
     try:
-        data = json.loads(board.board_json.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        data = board.board_json.read_bytes()
+    except OSError as error:
         raise Refusal("cannot read %s: %s" % (board.board_json, error))
-    if not isinstance(data, dict):
-        raise Refusal("%s is not a board description" % board.board_json)
-    return data
+    return parse_board_description(board, data)
 
 
-def check_board(board):
+def check_board(board, data=None):
     """Refuse a board from another CLI version or format (design D15).
 
     Board data is transient: bbrelay never upgrades a board, so the only
     supported board is one that this exact version created.
     """
-    data = read_board_description(board)
+    if data is None:
+        data = read_board_description(board)
     found_format = data.get("format")
     found_version = data.get("cli_version")
     if found_format == BOARD_FORMAT and found_version == VERSION:
@@ -1858,19 +1867,19 @@ def print_board_log(board, state, ignored, flush=False):
 
 def board_identity(board):
     try:
-        info = board.board_json.stat()
-    except OSError:
+        with open(str(board.board_json), "rb") as handle:
+            info = os.fstat(handle.fileno())
+            data = handle.read()
+    except (FileNotFoundError, NotADirectoryError):
         raise Refusal("the board at %s was removed while following" % board.dir)
+    except OSError as error:
+        raise Refusal("cannot read %s: %s" % (board.board_json, error))
+    check_board(board, parse_board_description(board, data))
     return (info.st_dev, info.st_ino)
 
 
 def check_follow_board(board, identity):
-    try:
-        info = board.board_json.stat()
-    except OSError:
-        raise Refusal("the board at %s was removed while following" % board.dir)
-    check_board(board)
-    if (info.st_dev, info.st_ino) != identity:
+    if board_identity(board) != identity:
         raise Refusal("the board at %s was replaced while following" % board.dir)
 
 

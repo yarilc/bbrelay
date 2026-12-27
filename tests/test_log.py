@@ -10,6 +10,8 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
+from pathlib import Path
 
 from .support import (
     BIN, BoardTestCase, GroupTestCase, bbrelay, clean_environment, python_snippet,
@@ -215,6 +217,137 @@ class WatcherTest(BoardTestCase):
         started = time.monotonic()
         watcher.wait(0.1)
         self.assertGreaterEqual(time.monotonic() - started, 0.08)
+
+
+class FakeWatcher:
+    """A watcher whose waits run the given actions in order."""
+
+    def __init__(self, *actions):
+        self.actions = list(actions)
+
+    def wait(self, seconds):
+        if not self.actions:
+            raise AssertionError("unexpected extra wait in FakeWatcher")
+        action = self.actions.pop(0)
+        if action is not None:
+            action()
+
+    def close(self):
+        pass
+
+
+class FollowCheckTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+        self.add_unit("add-foo", 1)
+        self.identity = bbrelay.board_identity(self.board)
+
+    def scan(self):
+        bbrelay.check_follow_board(self.board, self.identity)
+        return bbrelay.derive_follow(self.board)
+
+    def assertRemoved(self):
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        self.assertEqual(str(caught.exception),
+                         "the board at %s was removed while following" % self.board.dir)
+        return caught.exception
+
+    def rewrite_board(self, **changes):
+        data = json.loads(self.board.board_json.read_text(encoding="utf-8"))
+        data.update(changes)
+        replacement = self.board.board_json.with_name("board.json.new")
+        replacement.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(str(replacement), str(self.board.board_json))
+
+    def test_removal_after_the_identity_lookup_reads_as_removed(self):
+        fired = []
+        original_stat = Path.stat
+        original_fstat = os.fstat
+
+        def remove_after(result):
+            if not fired and (result.st_dev, result.st_ino) == self.identity:
+                fired.append(True)
+                shutil.rmtree(str(self.board.dir))
+            return result
+
+        def path_stat(path, *args, **kwargs):
+            return remove_after(original_stat(path, *args, **kwargs))
+
+        def fstat(descriptor):
+            return remove_after(original_fstat(descriptor))
+
+        with mock.patch.object(Path, "stat", path_stat), mock.patch.object(os, "fstat", fstat):
+            with self.assertRaises(bbrelay.Refusal) as caught:
+                self.scan()
+        self.assertTrue(fired)
+        self.assertEqual(str(caught.exception),
+                         "the board at %s was removed while following" % self.board.dir)
+
+    def test_removed_board_json_reads_as_removed(self):
+        self.board.board_json.unlink()
+        self.assertRemoved()
+
+    def test_removed_board_directory_reads_as_removed(self):
+        shutil.rmtree(str(self.board.dir))
+        self.assertRemoved()
+
+    def test_board_directory_replaced_by_file_reads_as_removed(self):
+        shutil.rmtree(str(self.board.dir))
+        self.board.dir.write_text("not a directory\n", encoding="utf-8")
+        self.assertRemoved()
+
+    def test_replaced_board_reads_as_replaced(self):
+        replacement = self.board.board_json.with_name("board.json.new")
+        replacement.write_bytes(self.board.board_json.read_bytes())
+        os.replace(str(replacement), str(self.board.board_json))
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        self.assertEqual(str(caught.exception),
+                         "the board at %s was replaced while following" % self.board.dir)
+
+    def test_replacement_from_another_version_gives_version_refusal(self):
+        self.rewrite_board(cli_version="0.0.9")
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        message = str(caught.exception)
+        self.assertIn("bbrelay 0.0.9", message)
+        self.assertIn("does not upgrade boards", message)
+        self.assertNotIn("replaced", message)
+
+    def test_replacement_in_another_format_gives_version_refusal(self):
+        self.rewrite_board(format=bbrelay.BOARD_FORMAT + 1)
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        message = str(caught.exception)
+        self.assertIn("board format %d" % (bbrelay.BOARD_FORMAT + 1), message)
+        self.assertIn("does not upgrade boards", message)
+        self.assertNotIn("replaced", message)
+
+    def test_corrupt_json_reads_as_cannot_read(self):
+        self.board.board_json.write_bytes(b"{not json\n")
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        self.assertIn("cannot read %s" % self.board.board_json, str(caught.exception))
+
+    def test_json_that_is_not_an_object_is_refused(self):
+        self.board.board_json.write_text("[]\n", encoding="utf-8")
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        self.assertEqual(str(caught.exception),
+                         "%s is not a board description" % self.board.board_json)
+
+    def test_unreadable_board_json_reads_as_cannot_read(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file without read permission")
+        self.board.board_json.chmod(0)
+        self.addCleanup(self.board.board_json.chmod, 0o644)
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            self.scan()
+        message = str(caught.exception)
+        self.assertIn("cannot read %s" % self.board.board_json, message)
+        self.assertIn("Permission denied", message)
 
 
 class BoardLogTest(BoardTestCase):

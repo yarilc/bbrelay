@@ -346,8 +346,9 @@ as it is printed, and then streams new lines until it ends:
   within five seconds otherwise; without inotify it scans every two seconds.
 - If the board is removed or replaced, or names another version or format,
   the follow exits with code 2 and prints one `bbrelay:` message on standard
-  error. When the reader closes its standard output, the follow exits with
-  code 0 and writes nothing on standard error.
+  error, which says that the board was removed or replaced, or gives the
+  version refusal. When the reader closes its standard output, the follow
+  exits with code 0 and writes nothing on standard error.
 
 ### `bbrelay unit resume <name>` and `bbrelay unit abandon <name>`
 
