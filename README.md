@@ -179,11 +179,13 @@ body. Its first line is `bbrelay: 1`.
 
 ## Commands
 
-Commands other than `init` find the board through the `BBRELAY_ROOT`
-environment variable, which names the workspace root, or else by walking up
-from the current directory. Every command, `init` included, refuses a board
-that another bbrelay version created, and leaves it unchanged: see
-"Upgrades" below.
+Commands other than `init`, `skills status` and `skills remove` find the
+board through the `BBRELAY_ROOT` environment variable, which names the
+workspace root, or else by walking up from the current directory. Each of
+them, and `init` too, refuses a board that another bbrelay version created,
+and leaves it unchanged: see "Upgrades" below. The two skill commands
+neither read nor change the board: they work on the workspace root of a
+board of any bbrelay version, or else on the current directory.
 
 ### `bbrelay init`
 
@@ -346,8 +348,11 @@ as it is printed, and then streams new lines until it ends:
   within five seconds otherwise; without inotify it scans every two seconds.
 - If the board is removed or replaced, or names another version or format,
   the follow exits with code 2 and prints one `bbrelay:` message on standard
-  error. When the reader closes its standard output, the follow exits with
-  code 0 and writes nothing on standard error.
+  error, which says that the board was removed or replaced, or gives the
+  version refusal. A unit follow whose board is removed ends the same way,
+  not with the refusal of an unknown unit. When the reader closes its
+  standard output, the follow exits with code 0 and writes nothing on
+  standard error.
 
 ### `bbrelay unit resume <name>` and `bbrelay unit abandon <name>`
 
@@ -501,9 +506,11 @@ again, the same way. Exit code 0 means it is your turn.
 ## Upgrades
 
 Board data is transient, and bbrelay does not upgrade boards. `board.json`
-records the bbrelay version that created the board, and every other version
-refuses it with exit code 2. The work itself lives in the Git repositories,
-so a new board loses none of it.
+records the bbrelay version that created the board, and the commands of
+every other version refuse it with exit code 2, except
+`bbrelay skills status` and `bbrelay skills remove`, which never read the
+board. The work itself lives in the Git repositories, so a new board loses
+none of it.
 
 To update or roll back bbrelay:
 

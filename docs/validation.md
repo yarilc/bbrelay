@@ -3,6 +3,37 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## fix-bbrelay-follow-race-and-docs
+
+### Integration (2026-12-27)
+
+Environment: Linux `aarch64`, host Python 3.11.2; host tests used fresh
+private `0700` directories outside the workspace tree; Python 3.9.25 ran in
+the cached Rocky Linux 9 image `459155a169a0` with `--network=none --read-only`,
+the checkout bind-mounted read-only at its own path and a private `/work`
+tmpfs.
+
+| Check | Result |
+| --- | --- |
+| Task 1.1 red: `python3 -B -m unittest tests.test_log.FollowCheckTest -v` on the unchanged CLI | Failed as expected: 10 tests, only `test_removal_after_the_identity_lookup_reads_as_removed` failed with `cannot read .../board.json: [Errno 2] ...` instead of the removal refusal; the 9 guard tests passed. |
+| Task 1.2 green: `python3 -B -m unittest tests.test_log tests.test_board -v` | Passed: `Ran 48 tests in 41.198s`, `OK`, exit 0; `bin/bbrelay` imports only standard-library modules. |
+| Task 1.3: `python3 -B -m unittest tests.test_readme -v` | Passed: `Ran 8 tests in 0.363s`, `OK`, exit 0. |
+| Task 2.1 red: `python3 -B -m unittest tests.test_log.FollowCheckTest -v` and the new subprocess test on the task-1 code | `FollowCheckTest`: 12 tests, only `test_unit_follow_scan_during_a_removal_reads_as_removed` failed with `no unit named 'add-foo' is on the board`; `test_unit_missing_from_two_scans_of_the_same_board_is_refused` passed. The subprocess test passed (`Ran 1 test in 0.076s`, `OK`). |
+| Task 2.2 green: `python3 -B -m unittest tests.test_log -v` | Passed: `Ran 40 tests in 39.820s`, `OK`, exit 0, including `test_unknown_unit_with_follow_is_refused_without_output`. |
+| Task 2.3: `python3 -B -m unittest tests.test_readme -v` | Passed: `Ran 8 tests in 0.371s`, `OK`, exit 0. |
+| Task 3.1: README Commands introduction and Upgrades paragraph; `tests.test_readme`, spec and code comparison | Passed: `Ran 8 tests in 0.357s`, `OK`; wording matches `bbrelay-board` ("Board discovery", "Board version compatibility"), `bbrelay-skills` ("Skill status and removal"), `find_board` and `find_root`; the `bbrelay skills status` sentence is unchanged. |
+| Task 3.2: `AGENTS.md` fingerprint bullet; `grep -n v0.1.0 AGENTS.md`; `python3 -I -B tools/fingerprints.py` | Passed: no `v0.1.0` match; fingerprints reported `The fingerprint list already holds every role skill file; bin/bbrelay is unchanged.` (exit 0). |
+| Task 3.3: `CHANGELOG.md` README bullet; `python3 -I -B tools/pack.py --check-tag "v$(cat VERSION)"` | Passed: pack check exit 0; `git diff main -- CHANGELOG.md` touches only `## [Unreleased]`. |
+| Task 4.1: host `python3 -B -m unittest -v` | Passed: `Ran 271 tests in 113.284s`, `OK`, exit 0, 0 skipped. |
+| Task 4.2: 30 plain + 30 under four busy loops for each subprocess removal test | Passed: plain 30/30 and loaded 30/30 for `test_removed_board_exits_2_with_one_bbrelay_line` and for `test_removed_board_ends_a_unit_follow_with_the_removal_refusal`; all 120 runs passed. |
+| Task 4.3: Rocky Linux 9 (`459155a169a0`, Python 3.9.25) compile, `tests.test_log -v` and full suite | Passed: Python `3.9.25`; `COMPILE_OK 2` (exit 0); `tests.test_log`: `Ran 40 tests in 38.990s`, `OK (skipped=1)`, skip `root reads a file without read permission`; full suite: `Ran 271 tests in 91.966s`, `OK (skipped=29)`: 1 root skip and 28 git-dependent skips because the image has no `git`. |
+| Task 4.4: `git diff --check main`, CRLF scan of `git ls-files -z`, Markdown check, `git diff --exit-code main -- VERSION share/` | Passed: exit 0; 80 tracked files scanned, 0 with CR or CRLF; 4 Markdown files (README, AGENTS, CHANGELOG, validation) 0 problems; VERSION and share unchanged. |
+| Task 4.5: `openspec validate fix-bbrelay-follow-race-and-docs --strict` and `openspec validate --all --strict` | Passed: change valid; 5 passed, 0 failed, 0 errors, 0 warnings. |
+| Task 4.6: Markdown check after adding this record | Passed: `checked 4 files; problems 0`, exit 0. |
+| Task 4.7: `python3 -I -B .github/scripts/privacy.py staged` before each commit and `python3 -I .github/scripts/privacy.py check --ref fix-bbrelay-follow-race-and-docs` | Passed: exit 0 each; the stale managed pre-commit hook was refreshed with `hooks install`. |
+| Python 3.12 local run | Unavailable locally: the host Python is 3.11.2; hosted CI covers Python 3.12. |
+| Linux `x86_64` stress repeat | Pending workflow follow-up after push: this host is `aarch64`. |
+
 ## Release v0.2.0
 
 ### Publication (2026-12-26)

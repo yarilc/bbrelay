@@ -37,9 +37,7 @@ These guidelines apply to every contributor, human or agent.
   `python3 -I tools/fingerprints.py`: the tests fail while a skill file has
   no fingerprint in the CLI's list. Never remove a fingerprint, since
   `init` and `skills remove` recognize the copies of earlier releases by it
-  (design D12). The one exception: until v0.1.0 is published, no release
-  has shipped a skill, so the list may be rebuilt from the current skills
-  when one changes.
+  (design D12).
 - Record each check that a change runs in `docs/validation.md`, with its
   result, or as unavailable with the reason.
 

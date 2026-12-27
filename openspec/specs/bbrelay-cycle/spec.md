@@ -192,7 +192,7 @@ For a unit queued without `--repos`, the CLI SHALL skip every Git check and enfo
 - **THEN** the output lists these steps with their assignments in order, with the failed and the passed verification and the commits recorded by each runner report
 
 ### Requirement: Following a unit's history
-`bbrelay log --unit <name> --follow` SHALL print the unit's history as `bbrelay log --unit <name>` does, then print each new message of the unit as one line in the same format. It SHALL exit with code 0 once the unit is archived or abandoned, and at once when it already is. It SHALL refuse with code 2 a unit that is not on the board.
+`bbrelay log --unit <name> --follow` SHALL print the unit's history as `bbrelay log --unit <name>` does, then print each new message of the unit as one line in the same format. It SHALL exit with code 0 once the unit is archived or abandoned, and at once when it already is. It SHALL refuse with code 2 a unit that is not on the board. When the board is removed during the follow, it SHALL end with the removal refusal of a follow, never with the refusal of an unknown unit.
 
 #### Scenario: Follow a unit until its archive
 - **WHEN** the operator runs `bbrelay log --unit add-foo --follow` while the runner works on `add-foo`, and the cycle then goes on to the archiver's `done` report
@@ -213,3 +213,7 @@ For a unit queued without `--repos`, the CLI SHALL skip every Git check and enfo
 #### Scenario: Unknown unit
 - **WHEN** the operator runs `bbrelay log --unit missing --follow`
 - **THEN** the command exits with code 2 and prints no history
+
+#### Scenario: Board removed while a unit is followed
+- **WHEN** `.bbrelay/` is removed while `bbrelay log --unit add-foo --follow` runs, also when a scan still finds `board.json` after the removal has taken the unit's file
+- **THEN** the command exits with code 2 within five seconds and its one `bbrelay:` line says that the board was removed, not that `add-foo` is unknown
