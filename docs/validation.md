@@ -3,7 +3,21 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
-## Release v0.2.0 preparation (2026-12-26)
+## Release v0.2.0
+
+### Publication (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Hosted CI run `52027123750` on `31f6a4f` (`main`) | `completed` / `success`: `checks`, `tests (Python 3.9)`, `tests (Python 3.12)` and `verify` all `success`. |
+| Annotated tag `v0.2.0` (`d198af88` -> `31f6a4f`) and hosted `Release` workflow run `52027542695` | `completed` / `success` across all 5 jobs: `verify / checks`, `verify / tests (Python 3.9)`, `verify / tests (Python 3.12)`, `verify / verify` and `release`. |
+| Published GitHub Release `bbrelay v0.2.0` (`2026-12-26T23:54:52Z`) | Non-draft, non-prerelease. |
+| Asset `bbrelay-0.2.0.tar` (133120 bytes) | SHA-256 `e170831e661fe20a7693348f937d79177986030e17174522103a10bede2722f3`; byte-identical to the local deterministic packaging dry run. |
+| Asset `SHA256SUMS` (84 bytes) | SHA-256 `179a520632f7ea77d8a557cb913246890c65a44ae3006a4d70d3167a1d80a226`; exact match for `e170831e661fe20a7693348f937d79177986030e17174522103a10bede2722f3  bbrelay-0.2.0.tar`. |
+| Build provenance attestation (`https://slsa.dev/provenance/v1`) | Present and verified via the GitHub attestations API for both subjects (`bbrelay-0.2.0.tar` and `SHA256SUMS`) with matching SHA-256 digests. |
+| Release notes body | Exact byte-for-byte match with `tools/pack.py --extract-notes 0.2.0`. |
+
+### Preparation (2026-12-26)
 
 Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
 Rocky Linux 9 image `459155a169a0` with `--network=none --read-only`, the
