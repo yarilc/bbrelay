@@ -349,6 +349,27 @@ class FollowCheckTest(BoardTestCase):
         self.assertIn("cannot read %s" % self.board.board_json, message)
         self.assertIn("Permission denied", message)
 
+    def test_unit_follow_scan_during_a_removal_reads_as_removed(self):
+        def empty_units():
+            for path in self.board.units.iterdir():
+                path.unlink()
+
+        watcher = FakeWatcher(empty_units, lambda: shutil.rmtree(str(self.board.dir)))
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            bbrelay.follow_unit_log(self.board, "add-foo", self.identity, watcher, 0)
+        self.assertEqual(str(caught.exception),
+                         "the board at %s was removed while following" % self.board.dir)
+
+    def test_unit_missing_from_two_scans_of_the_same_board_is_refused(self):
+        def remove_unit():
+            (self.board.units / "0001.json").unlink()
+
+        watcher = FakeWatcher(remove_unit, None)
+        with self.assertRaises(bbrelay.Refusal) as caught:
+            bbrelay.follow_unit_log(self.board, "add-foo", self.identity, watcher, 0)
+        self.assertEqual(str(caught.exception),
+                         "no unit named 'add-foo' is on the board")
+
 
 class BoardLogTest(BoardTestCase):
     def setUp(self):
@@ -706,6 +727,16 @@ class FollowEndTest(FollowMixin, BoardTestCase):
 
     def test_removed_board_exits_2_with_one_bbrelay_line(self):
         follow = self.start_board_follow()
+        started = time.monotonic()
+        shutil.rmtree(str(self.board.dir))
+        code, error = follow.finish(5)
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertOneRefusalLine(code, error, str(self.board.dir))
+        self.assertIn("removed", error)
+
+    def test_removed_board_ends_a_unit_follow_with_the_removal_refusal(self):
+        follow = self.start_follow("--unit", "add-foo", "--follow")
+        self.assertTrue(follow.line().startswith("Unit add-foo: open;"))
         started = time.monotonic()
         shutil.rmtree(str(self.board.dir))
         code, error = follow.finish(5)

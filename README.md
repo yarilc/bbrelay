@@ -347,8 +347,10 @@ as it is printed, and then streams new lines until it ends:
 - If the board is removed or replaced, or names another version or format,
   the follow exits with code 2 and prints one `bbrelay:` message on standard
   error, which says that the board was removed or replaced, or gives the
-  version refusal. When the reader closes its standard output, the follow
-  exits with code 0 and writes nothing on standard error.
+  version refusal. A unit follow whose board is removed ends the same way,
+  not with the refusal of an unknown unit. When the reader closes its
+  standard output, the follow exits with code 0 and writes nothing on
+  standard error.
 
 ### `bbrelay unit resume <name>` and `bbrelay unit abandon <name>`
 
