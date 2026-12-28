@@ -141,6 +141,37 @@ class WaitTest(BoardTestCase):
         self.assertEqual(waiter.returncode, 2, stdout + stderr)
         self.assertIn("registration changed while waiting", stderr)
 
+    def test_leave_ends_the_own_wait(self):
+        waiter = self.start_wait("runner", self.runner, 30)
+        time.sleep(1.0)
+        result = self.run_cli("leave", "--as", "runner:" + self.runner)
+        self.assertExit(result, 0)
+        left = time.time()
+        stdout, stderr = waiter.communicate(timeout=30)
+        self.assertEqual(waiter.returncode, 2, stdout + stderr)
+        self.assertLess(time.time() - left, 5)
+        self.assertIn("registration changed while waiting", stderr)
+
+    def test_leave_ends_the_own_wait_without_inotify(self):
+        waiter = self.start_wait("runner", self.runner, 30, BBRELAY_NO_INOTIFY="1")
+        time.sleep(1.0)
+        result = self.run_cli("leave", "--as", "runner:" + self.runner)
+        self.assertExit(result, 0)
+        left = time.time()
+        stdout, stderr = waiter.communicate(timeout=30)
+        self.assertEqual(waiter.returncode, 2, stdout + stderr)
+        self.assertLess(time.time() - left, 5)
+        self.assertIn("registration changed while waiting", stderr)
+
+    def test_open_assignment_survives_a_leave(self):
+        assignment = self.assign("runner", body="Implement add-foo.\n")
+        self.assertExit(self.run_cli("leave", "--as", "runner:" + self.runner), 0)
+        token = self.join("runner", harness="pi")
+        result = self.run_cli("wait", "--as", "runner:" + token, "--timeout", "5")
+        self.assertExit(result, 0)
+        self.assertIn("Your turn: message %06d, assignment for the runner on add-foo."
+                      % assignment, result.stdout)
+
 
 
 class RoleCardTest(BoardTestCase):

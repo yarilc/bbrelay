@@ -82,6 +82,23 @@ class PackTest(BoardTestCase):
         self.assertEqual(len(data) % 10240, 0)
         self.assertTrue(data.endswith(b"\0" * 1024))
 
+    def test_archive_holds_the_leave_skill(self):
+        archive = self.pack() / ARCHIVE
+        with tarfile.open(str(archive)) as tar:
+            members = {member.name: member for member in tar.getmembers()}
+            base = PREFIX + "/share/bbrelay/skills/bbrelay-leave"
+            for directory in (base, base + "/agents"):
+                self.assertTrue(members[directory].isdir(), directory)
+                self.assertEqual(members[directory].mode, 0o755, directory)
+            for relative in ("SKILL.md", "agents/openai.yaml"):
+                name = base + "/" + relative
+                self.assertTrue(members[name].isfile(), name)
+                self.assertEqual(members[name].mode, 0o644, name)
+            skill_files = [name for name, member in members.items()
+                           if name.startswith(PREFIX + "/share/bbrelay/skills/")
+                           and member.isfile()]
+            self.assertEqual(len(skill_files), 12)
+
     def test_sha256sums(self):
         output = self.pack()
         digest = hashlib.sha256((output / ARCHIVE).read_bytes()).hexdigest()
@@ -173,6 +190,12 @@ class PackRefusalTest(BoardTestCase):
         skill = self.copy / "share" / "bbrelay" / "skills" / "bbrelay-runner" / "SKILL.md"
         skill.write_bytes(skill.read_bytes() + b"\nAn edit.\n")
         self.refused("share/bbrelay/skills/bbrelay-runner/SKILL.md", "tools/fingerprints.py")
+
+    def test_leave_skill_without_fingerprint(self):
+        skill = (self.copy / "share" / "bbrelay" / "skills" / "bbrelay-leave" /
+                 "SKILL.md")
+        skill.write_bytes(skill.read_bytes() + b"\nAn edit.\n")
+        self.refused("share/bbrelay/skills/bbrelay-leave/SKILL.md", "tools/fingerprints.py")
 
     def test_crlf_line_endings(self):
         license_file = self.copy / "LICENSE"

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the five role skills that bind a harness session to one role of a group, the contract each role follows, and the life cycle of the skill copies that `bbrelay init` installs for every supported harness.
+Defines the five role skills that bind a harness session to one role of a group and the contract each role follows, the `bbrelay-leave` skill that makes a session leave its own role, and the life cycle of the copies of these six bbrelay skills that `bbrelay init` installs for every supported harness.
 
 ## Requirements
 

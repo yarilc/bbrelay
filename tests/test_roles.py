@@ -64,6 +64,17 @@ class OneSessionPerRoleTest(BoardTestCase):
             self.assertIn(role, result.stderr)
         self.assertEqual(list(self.board.roles.iterdir()), [])
 
+    def test_leave_is_not_a_role(self):
+        before = self.tree()
+        for arguments in (("join", "leave", "--harness", "pi"), ("release", "leave")):
+            with self.subTest(arguments=arguments):
+                result = self.run_cli(*arguments)
+                self.assertExit(result, 2)
+                for role in bbrelay.ROLES:
+                    self.assertIn(role, result.stderr)
+        self.assertEqual(before, self.tree())
+        self.assertEqual(list(self.board.roles.iterdir()), [])
+
 
 class SessionTokenTest(BoardTestCase):
     def setUp(self):

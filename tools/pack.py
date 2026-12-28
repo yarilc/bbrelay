@@ -2,14 +2,14 @@
 """Build the release archive bbrelay-<version>.tar and its SHA256SUMS (design D14).
 
 The archive is an uncompressed POSIX ustar file. Every entry is below
-bbrelay-<version>/ and holds only LICENSE, bin/bbrelay and the role skills.
+bbrelay-<version>/ and holds only LICENSE, bin/bbrelay and the bbrelay skills.
 Entries are sorted by name, with mtime 0, uid and gid 0, empty owner names,
 mode 0755 for directories and the CLI, and 0644 for the rest. This script
 writes the headers itself, rather than through `tarfile`, so that the bytes
 depend only on the commit and never on the host or its Python version.
 
 It refuses, and writes nothing, when VERSION and the CLI's version differ,
-when a role skill file has no released fingerprint, or when a shipped file
+when a bbrelay skill file has no released fingerprint, or when a shipped file
 has CRLF line endings or a byte order mark.
 """
 
@@ -115,7 +115,7 @@ def check(root, cli):
                       "version" % (version, cli.VERSION))
     missing = cli.missing_fingerprints(cli.shipped_skills(root / "share" / "bbrelay" / "skills"))
     if missing:
-        raise Refused("these role skill files have no released fingerprint: %s. Run "
+        raise Refused("these skill files have no released fingerprint: %s. Run "
                       "`python3 -I tools/fingerprints.py` and commit the CLI"
                       % ", ".join("share/bbrelay/skills/" + path for path in missing))
     return version
