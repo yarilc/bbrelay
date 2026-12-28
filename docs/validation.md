@@ -3,6 +3,39 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## add-leave-skill
+
+### Integration (2026-12-28)
+
+Environment: Linux `aarch64`, host Python 3.11.2; host tests used fresh
+private `0700` directories under `/tmp`, outside the workspace tree; Python
+3.9.25 ran in the cached Rocky Linux 9 image `459155a169a0` with
+`--network=none --read-only`, the checkout bind-mounted read-only at its own
+path and a private `/work` tmpfs.
+
+| Check | Result |
+| --- | --- |
+| Task 1.1 red: `python3 -B -m unittest tests.test_skills -v` on the unchanged CLI | Failed as expected: `Ran 20 tests in 0.058s`, failures=1 and errors=6; only the missing `SKILL_NAMES`, `LEAVE_SKILL` and `ROLE_SKILLS` attributes and the file count `10 != 12` failed; the role skill tests not depending on them passed. |
+| Task 1.2 green: `python3 -B -m unittest tests.test_skills -v`; `sha256sum`; `wc -l` | Passed: `Ran 20 tests in 0.070s`, `OK`, exit 0; `SKILL.md` SHA-256 `17ef105d0ccfc32d445db886df3e87bdc3e1e3039ece179190269518a541a4aa`, `agents/openai.yaml` SHA-256 `a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94`, 46 lines. |
+| Task 1.3 red: the two new `tests.test_fingerprints.ReleasedListTest` tests on the code of task 1.2 | `test_earlier_fingerprints_are_kept` passed; only `test_leave_skill_files_have_fingerprints` failed, on both missing `bbrelay-leave` keys. |
+| Task 1.3 green: `python3 -I -B tools/fingerprints.py`, `RELEASED_FINGERPRINTS` comparison with `git show main:bin/bbrelay`, second run, `python3 -B -m unittest tests.test_fingerprints tests.test_skills -v` | Passed: exactly `bbrelay-leave/SKILL.md` and `bbrelay-leave/agents/openai.yaml` were added with the expected fingerprints, every earlier pair stayed and no other key changed; second run reported `bin/bbrelay is unchanged`; `Ran 30 tests in 0.271s`, `OK`, exit 0. |
+| Task 2.1 red: `python3 -B -m unittest tests.test_skill_install -v` on the code of group 1 | Failed as expected: `Ran 26 tests in 2.242s`, failures=5; `test_invocation_hints_after_init` and `test_leave_hints_after_init` missed the leave block, and `test_removal_of_the_leave_skill`, `test_removal_with_one_modified_copy` and `test_status_on_a_board_from_another_release` expected the old "Role skills"/"role skill" wording; the counts of 36 already held. |
+| Task 2.2 green: `python3 -B -m unittest tests.test_skill_install tests.test_skills tests.test_harness -v`; change-constraint checks | Passed: `Ran 61 tests in 3.442s`, `OK`, exit 0; `VERSION = "0.2.0"` and `BOARD_FORMAT = 1` unchanged; AST comparison with `main` showed `ROLES`, `WORKERS`, `OUTCOMES`, `OPENSPEC_SKILLS`, `ROLE_CONTRACTS`, `role_card()`, `command_leave`, `command_release` and `command_wait` unchanged. |
+| Task 2.3: `python3 -B -m unittest tests.test_roles tests.test_wait -v` | Passed: `Ran 33 tests in 31.175s`, `OK`, exit 0; `test_leave_is_not_a_role`, the two leave-and-wait tests (exit code 2 within five seconds, with and without inotify) and `test_open_assignment_survives_a_leave` passed. |
+| Task 3.1: `python3 -B -m unittest tests.test_pack tests.test_skill_paths -v` | Passed: `Ran 27 tests in 1.743s`, `OK`, exit 0. |
+| Task 4.1 red: `python3 -B -m unittest tests.test_readme.ReadmeTest.test_leaving_a_role_is_documented -v` | Failed as expected on missing `/bbrelay-leave` in the "Setting up a group" section. |
+| Task 4.1 green: `python3 -B -m unittest tests.test_readme -v` | Passed: `Ran 9 tests in 0.370s`, `OK`, exit 0; the README matches the D4 init output and the D5 messages. |
+| Task 4.2: `python3 -I -B tools/pack.py --check-tag "v$(cat VERSION)"` and `git diff main -- CHANGELOG.md` | Passed: exit 0; the diff touched only `## [Unreleased]`. |
+| Task 4.3: `git diff main -- openspec/specs/` and `openspec validate --all --strict` | Passed: the diff showed only the `## Purpose` paragraph; `5 passed, 0 failed`, exit 0. |
+| Task 5.1: host `python3 -B -m unittest -v` | Passed: `Ran 294 tests in 121.356s`, `OK`, exit 0, 0 skipped; `find . -name __pycache__` printed nothing after removing the `bin/__pycache__` written by the test helper's `-I` subprocess. |
+| Task 5.2: Rocky Linux 9 (`459155a169a0`, Python 3.9.25) compile, focused modules and full suite | Passed: Python `3.9.25`; `compile()` of `bin/bbrelay`, `tools/pack.py` and the 8 changed test files printed `COMPILE_OK 10`, exit 0; focused modules: `Ran 125 tests in 35.532s`, `OK`, exit 0, 0 skipped; full suite: `Ran 294 tests in 96.530s`, `OK (skipped=31)`, exit 0 (30 skips because the image has no `git`, 1 root unreadable-file skip). |
+| Task 5.3: `python3 -I -B tools/pack.py --check-tag ...`, double packaging dry run, `sha256sum -c`, `cmp`, `privacy.py files`, `tar -tvf` | Passed: every command exited 0; both runs wrote `bbrelay-0.2.0.tar` with SHA-256 `32498f13f254161ac1812670a5435c837bba871b56993b820d6b27a943cc7be7`, `sha256sum -c` reported `OK` on both, both `cmp` calls exited 0, `privacy.py files` exited 0; `tar -tvf` listed 12 skill files, including `share/bbrelay/skills/bbrelay-leave/SKILL.md` and `share/bbrelay/skills/bbrelay-leave/agents/openai.yaml` (both `0644`, directories `0755`); both temporary directories removed. |
+| Task 5.4: `git diff --check main`, CRLF scan of `git ls-files -z`, unchanged-check diff, `grep -n '^BOARD_FORMAT = 1$' bin/bbrelay`, Markdown check | Passed: `git diff --check main` exit 0; 93 tracked files scanned, 0 with CR or CRLF; the `VERSION`, five role skills and `tools/fingerprints.py` diff exited 0; `BOARD_FORMAT = 1` matched at line 28; Markdown check `checked 3 files; problems 0`, exit 0. |
+| Task 5.5: `openspec validate add-leave-skill --strict` and `openspec validate --all --strict` | Passed: change valid, exit 0; all run reported `5 passed, 0 failed` with no issues, exit 0, 0 errors and 0 warnings. |
+| Task 5.6: Markdown check after adding this record | Passed: `checked 3 files; problems 0`, exit 0. |
+| Task 5.7: `python3 -I -B .github/scripts/privacy.py staged` before each commit and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` before this record commit | Passed: each exited 0; the post-commit `check --ref HEAD` result is in the runner's report. |
+| Python 3.12 local run | Unavailable locally: host Python is 3.11.2; hosted CI covers Python 3.12. |
+
 ## allow-units-without-openspec-change
 
 ### Integration (2026-12-28)
