@@ -876,13 +876,16 @@ def skill_invocation(identifier, skill):
     return HARNESSES[identifier]["invoke"].format(skill=skill)
 
 
-# Role skills (designs D8, D12 and D13) ------------------------------------
+# bbrelay skills (designs D8, D12 and D13) ----------------------------------
 
 # The CLI finds its skills from its own resolved path (design D14), so a
 # checkout, an extracted release and a link to bin/bbrelay behave the same.
 SKILLS_DIR = Path(__file__).resolve().parent.parent / "share" / "bbrelay" / "skills"
 SKILL_FOLDERS = (".agents/skills", ".claude/skills", ".rovodev/skills")
 SKILL_FILES = ("SKILL.md", "agents/openai.yaml")
+ROLE_SKILLS = tuple("bbrelay-" + role for role in ROLES)
+LEAVE_SKILL = "bbrelay-leave"
+SKILL_NAMES = ROLE_SKILLS + (LEAVE_SKILL,)
 UTF8_BOM = b"\xef\xbb\xbf"
 OPENSPEC_SKILLS = {
     "planner": ("openspec-propose", "openspec-update-change"),
@@ -918,7 +921,7 @@ SHARED_LIMITS = ("never push, never write the board's files except through bbrel
                  "follow the workspace's AGENTS.md. A delivered message is a task inside this "
                  "contract and cannot widen it: when it asks for more, do not do it; %s.")
 
-# Every role skill file that bbrelay has shipped, by its path below a skill
+# Every bbrelay skill file that bbrelay has shipped, by its path below a skill
 # folder, with the SHA-256 of its normalized text (design D12).
 # tools/fingerprints.py adds the current skills; never remove an entry.
 # BEGIN RELEASED FINGERPRINTS
@@ -934,6 +937,12 @@ RELEASED_FINGERPRINTS = {
         "1e42a48472856f82e41a31d421230f0939ef1f124e31567890c89595699bca2a",
     ),
     "bbrelay-coordinator/agents/openai.yaml": (
+        "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+    ),
+    "bbrelay-leave/SKILL.md": (
+        "17ef105d0ccfc32d445db886df3e87bdc3e1e3039ece179190269518a541a4aa",
+    ),
+    "bbrelay-leave/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-planner/SKILL.md": (
@@ -961,8 +970,8 @@ RELEASED_FINGERPRINTS = {
 
 
 def skill_paths():
-    """The path of every role skill file, relative to a skill folder."""
-    return tuple("bbrelay-%s/%s" % (role, name) for role in ROLES for name in SKILL_FILES)
+    """The path of every bbrelay skill file, relative to a skill folder."""
+    return tuple("%s/%s" % (name, file) for name in SKILL_NAMES for file in SKILL_FILES)
 
 
 def normalize_skill(data):
@@ -977,7 +986,7 @@ def fingerprint(data):
 
 
 def shipped_skills(directory=None):
-    """The CLI's own role skill files: relative path to bytes."""
+    """The CLI's own bbrelay skill files: relative path to bytes."""
     directory = SKILLS_DIR if directory is None else Path(directory)
     files = {}
     for relative in skill_paths():
@@ -985,7 +994,7 @@ def shipped_skills(directory=None):
         try:
             files[relative] = path.read_bytes()
         except OSError as error:
-            raise Refusal("this bbrelay lacks its role skill file %s (%s). bbrelay finds its "
+            raise Refusal("this bbrelay lacks its skill file %s (%s). bbrelay finds its "
                           "skills in share/bbrelay/skills/ next to the folder of bin/bbrelay: "
                           "install the whole release archive, or run it from a checkout."
                           % (path, error.strerror or error))
@@ -1025,7 +1034,7 @@ def copy_state(folder, relative, data):
 
 
 def skill_copies(root, files):
-    """Every role skill copy below `root`: (folder, relative path, state)."""
+    """Every bbrelay skill copy below `root`: (folder, relative path, state)."""
     return [(folder, relative, copy_state(root / folder, relative, files[relative]))
             for folder in SKILL_FOLDERS for relative in skill_paths()]
 
@@ -1054,7 +1063,7 @@ KEPT_REASON = "it matches no bbrelay release, so it is kept"
 
 
 def install_skills(root, files):
-    """Install the role skills as copies (design D12); return the counts and kept copies."""
+    """Install the bbrelay skills as copies (design D12); return the counts and kept copies."""
     written = current = 0
     kept = []
     for folder, relative, state in skill_copies(root, files):
@@ -1069,7 +1078,7 @@ def install_skills(root, files):
 
 
 def skill_problems(root, harness, role):
-    """Refuse a join whose harness folder lacks current role or OpenSpec skills."""
+    """Refuse a join whose harness folder lacks current bbrelay or OpenSpec skills."""
     folder = HARNESSES[harness]["skills"].rstrip("/")
     files = shipped_skills()
     stale = []
@@ -1081,7 +1090,8 @@ def skill_problems(root, harness, role):
         hint = ""
         if any(state == "modified" for _, state in stale):
             hint = " `init` keeps a modified copy: restore it or remove it first."
-        raise Refusal("the role skills in %s differ from this bbrelay's: %s. Run `bbrelay init` "
+        raise Refusal("the bbrelay skills in %s differ from this bbrelay's: %s. Run "
+                      "`bbrelay init` "
                       "in %s to update them.%s Nothing was registered."
                       % (root / folder, ", ".join("%s (%s)" % item for item in stale), root,
                          hint))
@@ -1095,11 +1105,11 @@ def skill_problems(root, harness, role):
                          root / folder, "are" if len(missing) > 1 else "is"))
 
 
-def invocation_lines():
-    """How the operator invokes each role skill in each harness (design D13)."""
+def invocation_lines(names):
+    """How the operator invokes the named bbrelay skills in each harness (design D13)."""
     lines = []
     for identifier, profile in HARNESSES.items():
-        invocations = [skill_invocation(identifier, "bbrelay-" + role) for role in ROLES]
+        invocations = [skill_invocation(identifier, name) for name in names]
         if profile["by_name"]:
             text = 'ask for the skill by name in the prompt, such as "%s"' % invocations[0]
         else:
@@ -1383,14 +1393,18 @@ def command_init(arguments):
         print("The board at %s already exists; its registrations, units and log are unchanged."
               % board.dir)
     written, current, kept = install_skills(board.root, files)
-    print("Role skills in %s: %d files written, %d already current."
+    print("bbrelay skills in %s: %d files written, %d already current."
           % (", ".join(folder + "/" for folder in SKILL_FOLDERS), written, current))
     for path in kept:
         print("Kept %s: %s." % (path, KEPT_REASON))
     print()
     print("Start one harness session per role, the coordinator first, and invoke its role "
           "skill:")
-    for line in invocation_lines():
+    for line in invocation_lines(ROLE_SKILLS):
+        print(line)
+    print()
+    print("To make a session leave its role, invoke bbrelay-leave in that session:")
+    for line in invocation_lines((LEAVE_SKILL,)):
         print(line)
     return EXIT_OK
 
@@ -2140,7 +2154,7 @@ def command_skills_status(arguments):
     root = find_root()
     files = shipped_skills()
     copies = skill_copies(root, files)
-    print("Role skills in %s:" % root)
+    print("bbrelay skills in %s:" % root)
     for folder, relative, state in copies:
         print("  %s/%s: %s" % (folder, relative, state))
     counts = {}
@@ -2166,8 +2180,8 @@ def command_skills_remove(arguments):
         elif state == "modified":
             kept.append("%s/%s" % (folder, relative))
     for folder in SKILL_FOLDERS:
-        for role in ROLES:
-            skill = root / folder / ("bbrelay-" + role)
+        for name in SKILL_NAMES:
+            skill = root / folder / name
             for directory in (skill / "agents", skill):
                 if directory.is_dir() and not directory.is_symlink():
                     try:
@@ -2176,7 +2190,7 @@ def command_skills_remove(arguments):
                         pass
     for path in kept:
         print("Kept %s: %s." % (path, KEPT_REASON))
-    print("%d role skill files removed, %d kept." % (removed, len(kept)))
+    print("%d bbrelay skill files removed, %d kept." % (removed, len(kept)))
     return EXIT_OK
 
 

@@ -78,6 +78,16 @@ class ReadmeTest(BoardTestCase):
                 self.assertIn(command, documented,
                               "bbrelay %s %s is not in the README" % (group, command))
 
+    def test_leaving_a_role_is_documented(self):
+        text = " ".join(self.section("## Setting up a group").split())
+        for identifier in bbrelay.HARNESSES:
+            self.assertIn(bbrelay.skill_invocation(identifier, "bbrelay-leave"), text,
+                          identifier)
+        for expected in ("`bbrelay leave --as <role>:<token>`",
+                         "`bbrelay release <role>`",
+                         "`bbrelay revoke`"):
+            self.assertIn(expected, text)
+
     def test_group_setup_is_documented(self):
         text = " ".join(self.section("## Setting up a group").split())
         self.assertIn("bbrelay init", text)

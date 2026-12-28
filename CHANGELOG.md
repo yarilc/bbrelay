@@ -6,6 +6,20 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `bbrelay-leave`, a skill that the operator invokes in any registered
+  session to make it leave its own role with
+  `bbrelay leave --as <role>:<token>`. A session with an open assignment
+  leaves anyway and says that the assignment stays open, for the next
+  session of the role or for `bbrelay revoke`. A session without its
+  registration or token names `bbrelay release <role>` for the operator
+  instead. It is not a role. `bbrelay init` installs it with the five role
+  skills, 36 files in the three skill folders, and prints how to invoke it
+  in each harness. `join` requires it to be current, `bbrelay skills status`
+  and `bbrelay skills remove` cover it, and the release archive holds it.
+  After updating, run `bbrelay init`.
+
 ### Changed
 
 - The runner, verifier and archiver skills, and their role cards, handle
@@ -19,6 +33,8 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   change is. `join` still requires every worker's OpenSpec skills. After
   updating, run `bbrelay init` to replace the earlier copies of the three
   skills.
+- `bbrelay init`, `bbrelay skills status`, `bbrelay skills remove` and the
+  `join` freshness refusal say "bbrelay skills" for the six shipped skills.
 
 ### Fixed
 

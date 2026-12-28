@@ -43,7 +43,7 @@ class InstallTestCase(BoardTestCase):
             if line.startswith("  "):
                 path, _, state = line.strip().rpartition(": ")
                 states[path] = state
-        self.assertEqual(len(states), 30)
+        self.assertEqual(len(states), 36)
         return states
 
 
@@ -51,7 +51,7 @@ class InstallationTest(InstallTestCase):
     def test_init_in_a_new_workspace(self):
         result = self.run_cli("init")
         self.assertExit(result, 0)
-        self.assertIn("30 files written, 0 already current", result.stdout)
+        self.assertIn("36 files written, 0 already current", result.stdout)
         for folder in FOLDERS:
             for relative in bbrelay.skill_paths():
                 path = self.copy(relative, folder)
@@ -72,8 +72,15 @@ class InstallationTest(InstallTestCase):
     def test_invocation_hints_after_init(self):
         result = self.run_cli("init")
         self.assertExit(result, 0)
+        role_heading = ("Start one harness session per role, the coordinator first, and invoke "
+                        "its role skill:")
+        leave_heading = ("To make a session leave its role, invoke bbrelay-leave in that "
+                         "session:")
+        self.assertIn(role_heading, result.stdout)
+        self.assertIn(leave_heading, result.stdout)
+        role_block = result.stdout.split(role_heading, 1)[1].split(leave_heading, 1)[0]
         lines = {line.strip().partition(": ")[0]: line.strip().partition(": ")[2]
-                 for line in result.stdout.splitlines() if line.startswith("  ")}
+                 for line in role_block.splitlines() if line.startswith("  ")}
         self.assertIn("/bbrelay-coordinator", lines["Claude Code"].split(", "))
         self.assertIn("/bbrelay-coordinator", lines["Antigravity CLI"].split(", "))
         self.assertIn("$bbrelay-coordinator", lines["Codex CLI"].split(", "))
@@ -83,6 +90,38 @@ class InstallationTest(InstallTestCase):
         self.assertIn('"use the bbrelay-coordinator skill"', lines["Rovo Dev CLI"])
         for name in ("Claude Code", "Codex CLI", "OpenCode", "Pi", "Antigravity CLI"):
             self.assertEqual(len(lines[name].split(", ")), 5, name)
+        self.assertNotIn("bbrelay-leave", role_block)
+
+    def test_leave_hints_after_init(self):
+        result = self.run_cli("init")
+        self.assertExit(result, 0)
+        heading = "To make a session leave its role, invoke bbrelay-leave in that session:"
+        self.assertIn(heading, result.stdout)
+        block = result.stdout.split(heading, 1)[1]
+        expected = [
+            "  Claude Code: /bbrelay-leave",
+            "  Codex CLI: $bbrelay-leave",
+            "  OpenCode: @bbrelay-leave",
+            "  Pi: /skill:bbrelay-leave",
+            "  Antigravity CLI: /bbrelay-leave",
+            '  Rovo Dev CLI: ask for the skill by name in the prompt, such as '
+            '"use the bbrelay-leave skill"',
+        ]
+        self.assertEqual([line for line in block.splitlines() if line.startswith("  ")],
+                         expected)
+
+    def test_init_adds_the_leave_skill(self):
+        self.assertExit(self.run_cli("init"), 0)
+        for folder in FOLDERS:
+            shutil.rmtree(str(self.root / folder / "bbrelay-leave"))
+        shutil.rmtree(str(self.board.dir))
+        result = self.run_cli("init")
+        self.assertExit(result, 0)
+        self.assertIn("6 files written, 30 already current", result.stdout)
+        for folder in FOLDERS:
+            for relative in ("bbrelay-leave/SKILL.md",
+                             "bbrelay-leave/agents/openai.yaml"):
+                self.assertEqual(self.copy(relative, folder).read_bytes(), shipped(relative))
 
 
 class OwnCopiesTest(InstallTestCase):
@@ -110,7 +149,7 @@ class OwnCopiesTest(InstallTestCase):
         self.upgrade(skill)
         result = self.run_cli("init", cli=cli)
         self.assertExit(result, 0)
-        self.assertIn("3 files written, 27 already current", result.stdout)
+        self.assertIn("3 files written, 33 already current", result.stdout)
         self.assertNotIn("Kept", result.stdout)
         for folder in FOLDERS:
             self.assertEqual(self.copy(RUNNER, folder).read_bytes(), shipped(RUNNER))
@@ -135,7 +174,7 @@ class OwnCopiesTest(InstallTestCase):
         shutil.rmtree(str(self.board.dir))
         result = self.run_cli("init")
         self.assertExit(result, 0)
-        self.assertIn("0 files written, 30 already current", result.stdout)
+        self.assertIn("0 files written, 36 already current", result.stdout)
         self.assertNotIn("Kept", result.stdout)
 
     def test_linked_copy_is_kept(self):
@@ -191,8 +230,8 @@ class StatusAndRemovalTest(InstallTestCase):
         self.assertExit(self.run_cli("status", cwd=below), 2)
         result = self.run_cli("skills", "status", cwd=below)
         self.assertExit(result, 0)
-        self.assertIn("Role skills in %s:" % self.root, result.stdout)
-        self.assertIn("30 current.", result.stdout)
+        self.assertIn("bbrelay skills in %s:" % self.root, result.stdout)
+        self.assertIn("36 current.", result.stdout)
         self.assertEqual(before, self.tree())
 
     def test_removal_with_one_modified_copy(self):
@@ -202,7 +241,7 @@ class StatusAndRemovalTest(InstallTestCase):
         result = self.run_cli("skills", "remove")
         self.assertExit(result, 0)
         self.assertIn("Kept .claude/skills/bbrelay-runner/SKILL.md", result.stdout)
-        self.assertIn("29 role skill files removed, 1 kept.", result.stdout)
+        self.assertIn("35 bbrelay skill files removed, 1 kept.", result.stdout)
         self.assertTrue(edited.is_file())
         remaining = sorted(str(path.relative_to(self.root))
                            for folder in FOLDERS for path in (self.root / folder).rglob("*")
@@ -212,6 +251,20 @@ class StatusAndRemovalTest(InstallTestCase):
         for name in bbrelay.OPENSPEC_SKILLS["runner"]:
             self.assertTrue((self.root / ".claude/skills" / name / "SKILL.md").is_file())
         self.assertTrue(self.board.board_json.is_file())
+
+    def test_removal_of_the_leave_skill(self):
+        self.init_board()
+        result = self.run_cli("skills", "remove")
+        self.assertExit(result, 0)
+        self.assertIn("36 bbrelay skill files removed, 0 kept.", result.stdout)
+        remaining = [str(path.relative_to(self.root))
+                     for folder in FOLDERS for path in (self.root / folder).rglob("*")
+                     if "bbrelay-" in str(path.relative_to(self.root))]
+        self.assertEqual(remaining, [])
+        for folder in FOLDERS:
+            for names in bbrelay.OPENSPEC_SKILLS.values():
+                for name in names:
+                    self.assertTrue((self.root / folder / name / "SKILL.md").is_file())
 
     def test_removal_keeps_unrelated_files_in_a_role_skill(self):
         self.init_board()
@@ -262,7 +315,7 @@ class FreshnessTest(InstallTestCase):
         shutil.rmtree(str(self.board.dir))
         result = self.run_cli("init", cli=newer)
         self.assertExit(result, 0)
-        self.assertIn("0 files written, 30 already current", result.stdout)
+        self.assertIn("0 files written, 36 already current", result.stdout)
         after = [(path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes())
                  for path in copies]
         self.assertEqual(after, before)
@@ -280,7 +333,7 @@ class FreshnessTest(InstallTestCase):
         states = self.skills_status()
         self.assertEqual(set(states.values()), {"current"})
         result = self.run_cli("init")
-        self.assertIn("0 files written, 30 already current", result.stdout)
+        self.assertIn("0 files written, 36 already current", result.stdout)
         self.assertTrue(self.copy(RUNNER, ".claude/skills").read_bytes().startswith(
             b"\xef\xbb\xbf"))
 
@@ -319,6 +372,14 @@ class FreshnessTest(InstallTestCase):
                 for name in bbrelay.OPENSPEC_SKILLS[role]:
                     self.assertIn(name, result.stderr)
         self.assertExit(self.run_cli("join", "coordinator", "--harness", "opencode"), 0)
+
+    def test_leave_skill_missing(self):
+        self.init_board()
+        (self.root / ".claude" / "skills" / "bbrelay-leave" / "SKILL.md").unlink()
+        self.assertJoinRefused("coordinator", "claude-code",
+                               "bbrelay-leave/SKILL.md (missing)", "bbrelay init")
+        self.assertExit(self.run_cli("init"), 0)
+        self.assertExit(self.run_cli("join", "coordinator", "--harness", "claude-code"), 0)
 
     def test_linked_openspec_skills(self):
         self.init_board(openspec=False)

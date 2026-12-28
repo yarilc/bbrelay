@@ -57,27 +57,32 @@ def flat(text):
     return " ".join(text.split())
 
 
+def read_skill(name, file="SKILL.md"):
+    return (SKILLS / name / file).read_text(encoding="utf-8")
+
+
 class SkillFilesTest(unittest.TestCase):
     def read(self, role, name="SKILL.md"):
-        return (SKILLS / ("bbrelay-" + role) / name).read_text(encoding="utf-8")
+        return read_skill("bbrelay-" + role, name)
 
-    def test_the_skills_hold_exactly_the_role_skill_files(self):
+    def test_the_skills_hold_exactly_the_bbrelay_skill_files(self):
         found = sorted(str(path.relative_to(SKILLS)) for path in SKILLS.rglob("*")
                        if path.is_file())
         self.assertEqual(found, sorted(bbrelay.skill_paths()))
-        self.assertEqual(len(found), 10)
+        self.assertEqual(len(found), 12)
 
     def test_front_matter(self):
-        for role in bbrelay.ROLES:
-            with self.subTest(role=role):
-                fields, _ = split(self.read(role))
+        for name in bbrelay.SKILL_NAMES:
+            with self.subTest(skill=name):
+                fields, _ = split(read_skill(name))
                 self.assertEqual(set(fields), FRONT_MATTER_KEYS)
-                self.assertEqual(fields["name"], "bbrelay-" + role)
+                self.assertEqual(fields["name"], name)
                 self.assertEqual(fields["allowed-tools"], "Bash(bbrelay:*)")
                 self.assertEqual(fields["disable-model-invocation"], "true")
                 self.assertEqual(fields["license"], "MIT")
                 self.assertEqual(fields["compatibility"], "Requires the bbrelay CLI.")
-                self.assertIn(role, fields["description"])
+                expected = "leave" if name == bbrelay.LEAVE_SKILL else name.split("-", 1)[1]
+                self.assertIn(expected, fields["description"])
                 self.assertIn("only when the operator invokes it", fields["description"])
 
     def test_no_bbrelay_version(self):
@@ -88,9 +93,9 @@ class SkillFilesTest(unittest.TestCase):
                 self.assertNotRegex(text.lower(), r"version|generated")
 
     def test_codex_policy(self):
-        for role in bbrelay.ROLES:
-            with self.subTest(role=role):
-                self.assertEqual(self.read(role, "agents/openai.yaml"), POLICY)
+        for name in bbrelay.SKILL_NAMES:
+            with self.subTest(skill=name):
+                self.assertEqual(read_skill(name, "agents/openai.yaml"), POLICY)
 
     def test_bootstrap_through_join(self):
         for role in bbrelay.ROLES:
@@ -185,9 +190,47 @@ class SkillFilesTest(unittest.TestCase):
         self.assertNotIn("keep waiting", body)
 
     def test_skills_stay_short(self):
-        for role in bbrelay.ROLES:
-            with self.subTest(role=role):
-                self.assertLess(len(self.read(role).splitlines()), 60)
+        for name in bbrelay.SKILL_NAMES:
+            with self.subTest(skill=name):
+                self.assertLess(len(read_skill(name).splitlines()), 60)
+
+
+class LeaveSkillTest(unittest.TestCase):
+    def test_leave_skill_text(self):
+        body = flat(split(read_skill(bbrelay.LEAVE_SKILL))[1])
+        for text in (
+            "Run `bbrelay leave --as <role>:<token>` from the workspace.",
+            "do not run `bbrelay release` and do not edit `.bbrelay/`",
+            "name `bbrelay release <role>`, which the operator runs at a terminal",
+            "leave anyway, and tell the operator that the assignment stays open",
+            "receives it from `bbrelay wait`",
+            "closes it with `bbrelay revoke`",
+            "If it fails, tell the operator what it printed, and stop.",
+            "it exits with code 2 once the registration is gone",
+            "Do not run `bbrelay wait` again, stop acting in the role",
+        ):
+            self.assertIn(text, body)
+
+    def test_leave_skill_limits(self):
+        body = flat(split(read_skill(bbrelay.LEAVE_SKILL))[1])
+        for text in SHARED_LIMITS:
+            self.assertIn(text, body)
+        self.assertIn("Never leave or release another role", body)
+        self.assertIn("never run `bbrelay release`", body)
+        self.assertIn("tell the operator and name the request", body)
+
+    def test_leave_skill_is_no_role(self):
+        self.assertEqual(bbrelay.ROLES,
+                         ("coordinator", "planner", "runner", "verifier", "archiver"))
+        self.assertEqual(bbrelay.ROLE_SKILLS,
+                         ("bbrelay-coordinator", "bbrelay-planner", "bbrelay-runner",
+                          "bbrelay-verifier", "bbrelay-archiver"))
+        self.assertEqual(bbrelay.SKILL_NAMES, bbrelay.ROLE_SKILLS + (bbrelay.LEAVE_SKILL,))
+        self.assertEqual(bbrelay.skill_paths(),
+                         tuple(name + "/" + file for name in bbrelay.SKILL_NAMES
+                               for file in bbrelay.SKILL_FILES))
+        for mapping in (bbrelay.OUTCOMES, bbrelay.OPENSPEC_SKILLS, bbrelay.ROLE_CONTRACTS):
+            self.assertNotIn("leave", mapping)
 
 
 class RoleCardMatchesTheSkillsTest(unittest.TestCase):

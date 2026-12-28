@@ -27,7 +27,8 @@ are the ones available so far.
 
 Each release is a tag `v<version>` with one archive, `bbrelay-<version>.tar`,
 and its `SHA256SUMS`. The archive holds only `LICENSE`, `bin/bbrelay` and the
-role skills, below `bbrelay-<version>/`. Download both files, check the
+bbrelay skills, the five role skills and `bbrelay-leave`, below
+`bbrelay-<version>/`. Download both files, check the
 archive, extract it, and put its `bin/` on `PATH`:
 
 ```bash
@@ -68,7 +69,7 @@ from a folder on `PATH`. A checkout behaves like an extracted release.
 
 In each workspace, between units:
 
-1. Run `bbrelay skills remove` at the workspace root. It deletes the role
+1. Run `bbrelay skills remove` at the workspace root. It deletes the bbrelay
    skill copies that bbrelay wrote, and reports any modified copy, which
    it keeps.
 2. Remove `.bbrelay/`.
@@ -158,6 +159,29 @@ No role pushes, and none writes the board except through `bbrelay`. Every
 role follows the workspace's `AGENTS.md`, and treats a delivered message as
 a task inside its own contract, which the message cannot widen.
 
+### Leaving a role
+
+To end a session's part in the group, invoke `bbrelay-leave` in that
+session. The session runs `bbrelay leave --as <role>:<token>` with its own
+role and token, stops waiting, and stops acting in the role. Another
+session can then join the role.
+
+| Harness | Leave a role |
+| --- | --- |
+| Claude Code | `/bbrelay-leave` |
+| Codex CLI | `$bbrelay-leave` |
+| OpenCode | `@bbrelay-leave` |
+| Pi | `/skill:bbrelay-leave` |
+| Antigravity CLI | `/bbrelay-leave` |
+| Rovo Dev CLI | `use the bbrelay-leave skill` |
+
+A session that holds an open assignment leaves anyway and says that the
+assignment stays open: the next session of the role receives it from
+`bbrelay wait`, or the coordinator closes it with `bbrelay revoke`. When a
+session is gone, or has lost its token, the operator frees its role with
+`bbrelay release <role>` at a terminal instead. `bbrelay-leave` is not a
+role: `join` and `release` know only the five roles.
+
 ## How the board works
 
 - Every assignment, report, revocation and operator event is one message in
@@ -202,10 +226,11 @@ Creates `.bbrelay/` in the current directory. Run it from the workspace
 root. On an existing board of the same bbrelay version it leaves the board
 as it is.
 
-`init` also installs the five role skills, `bbrelay-coordinator`,
-`bbrelay-planner`, `bbrelay-runner`, `bbrelay-verifier` and
-`bbrelay-archiver`, as regular files, never as links. Each skill is a
-folder with `SKILL.md` and `agents/openai.yaml`, written to three folders:
+`init` also installs the six bbrelay skills, the five role skills
+`bbrelay-coordinator`, `bbrelay-planner`, `bbrelay-runner`,
+`bbrelay-verifier` and `bbrelay-archiver`, and `bbrelay-leave`, as regular
+files, never as links. Each skill is a folder with `SKILL.md` and
+`agents/openai.yaml`, written to three folders:
 - `.agents/skills/`, which Codex CLI, OpenCode, Pi, Antigravity CLI and
   Rovo Dev read;
 - `.claude/skills/` for Claude Code;
@@ -216,12 +241,14 @@ the folder of the resolved `bin/bbrelay`, so a checkout, an extracted
 release and a link to the CLI behave the same.
 
 `init` touches no other skill and creates no other folder. It replaces a
-file at a role skill path only when the file matches, after normalization,
+file at a bbrelay skill path only when the file matches, after normalization,
 a file that a bbrelay release shipped: the CLI embeds the SHA-256 of every
 such file. Normalizing removes a leading UTF-8 BOM and turns CRLF into LF.
 Any other content is a local edit, and `init` reports it by path and keeps
 it. This needs no record in the board, so it works after `.bbrelay/` is
-removed. `init` then prints how to invoke each role skill in each harness.
+removed. `init` then prints how to invoke each role skill in each harness,
+in the order in which a group starts, and after that how to invoke
+`bbrelay-leave`.
 
 ### `bbrelay join <role> [--harness <id>]`
 
@@ -239,10 +266,11 @@ supported ids are `claude-code`, `codex`, `opencode`, `pi`,
 `--as <role>:<token>`, so that one session cannot write as another by
 mistake. The board stores only a digest of the token.
 
-`join` refuses, with exit code 2, when the role skills in the harness's
-skill folder differ from the CLI's after normalization, and names the files
-and `bbrelay init`. No skill file carries the bbrelay version, so a release
-that does not change a skill leaves its copies unchanged: the `init` that
+`join` refuses, with exit code 2, when the bbrelay skills in the harness's
+skill folder, `bbrelay-leave` included, differ from the CLI's after
+normalization, and names the files and `bbrelay init`. No skill file carries
+the bbrelay version, so a release that does not change a skill leaves its
+copies unchanged: the `init` that
 starts the new board after the update writes none of them (see
 "Upgrades"). `join` also refuses a
 worker whose harness folder lacks the role's OpenSpec skills (see "Setting
@@ -250,7 +278,9 @@ up a group").
 
 ### `bbrelay leave --as <role>:<token>`
 
-Removes the session's own registration and records the event in the log.
+Removes the session's own registration and records the event in the log. A
+`bbrelay wait` of the session then exits with code 2. The `bbrelay-leave`
+skill runs this command for a session: see "Leaving a role".
 
 ### `bbrelay release <role>`
 
@@ -375,7 +405,7 @@ back:
 
 ### `bbrelay skills status`
 
-Lists each role skill file in the three skill folders as:
+Lists each bbrelay skill file in the three skill folders as:
 - current, when it equals the CLI's text after normalization;
 - outdated, when it matches a file of an earlier release;
 - modified, when it matches no release, or is a link;
@@ -386,8 +416,8 @@ version, or else on the current directory.
 
 ### `bbrelay skills remove`
 
-Deletes the role skill files that match a file of a bbrelay release, and
-the role skill folders that are then empty. It keeps every other file,
+Deletes the bbrelay skill files that match a file of a bbrelay release, and
+the bbrelay skill folders that are then empty. It keeps every other file,
 reporting each modified copy by path, and leaves the board and the other
 skills alone.
 
@@ -470,7 +500,7 @@ harness's wait instruction.
 | Antigravity CLI | `antigravity-cli` | `ANTIGRAVITY_AGENT` | `.agents/skills/` | `/bbrelay-<role>` | Background with an exit notification | 3600 |
 | Rovo Dev CLI | `rovodev` | `ROVODEV_CLI` | `.rovodev/skills/` | `use the bbrelay-<role> skill` | Foreground within a tool limit | 260 |
 
-The skill folder is the project folder where the harness reads the role
+The skill folder is the project folder where the harness reads the bbrelay
 skills. Rovo Dev has no skill commands: ask for the skill by name in the
 prompt.
 
@@ -531,7 +561,8 @@ To update or roll back bbrelay:
    coordinator's.
 2. Install the other release, as in "Installation" above.
 3. Remove `.bbrelay/` at the workspace root and run `bbrelay init` there.
-   `init` also updates the role skills that changed in the new release.
+   `init` also updates the bbrelay skills that changed in the new release,
+   and adds the new ones.
 4. Let each session join its role again, and queue the open units again.
 
 A sandbox that installs bbrelay as a shared toolchain can update it under

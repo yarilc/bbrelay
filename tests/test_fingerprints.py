@@ -11,6 +11,24 @@ from pathlib import Path
 from .support import REPO, bbrelay, cli_copy, run_fingerprints
 
 SKILLS = REPO / "share" / "bbrelay" / "skills"
+EARLIER = {
+    "bbrelay-archiver/SKILL.md": (
+        "011e054cfe01d7cb99d27d44a5ae6bbce635ab01f5a793d131a5c36d64091878",
+        "b2dcdb298ee811ee465e6c6346755056295c9c58f953829555c54bc648a13e27"),
+    "bbrelay-coordinator/SKILL.md": (
+        "1e42a48472856f82e41a31d421230f0939ef1f124e31567890c89595699bca2a",),
+    "bbrelay-planner/SKILL.md": (
+        "ef2de69071a60fb9dd0e6e22fc480501ec02e49be6fab95bf5f8f4668f12916c",),
+    "bbrelay-runner/SKILL.md": (
+        "b9460d40fa36342b03c4260cc70bc72304d463ae0c69b814fc001027b1680c47",
+        "ca7cb2b87e2762005a7d34b6911ed07480076e6e4b46f89334ec8e8718ee17b5"),
+    "bbrelay-verifier/SKILL.md": (
+        "7dc8ee82bf22e6b24bdb1944d531da24d607c45196e38afd200495da322f10ee",
+        "ebcf304cd73bf04aa613b6b872ab84ae205c0361ef4f8e41834fcac878320371"),
+}
+EARLIER.update({"bbrelay-%s/agents/openai.yaml" % role: (
+    "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",)
+    for role in ("coordinator", "planner", "runner", "verifier", "archiver")})
 
 
 class NormalizationTest(unittest.TestCase):
@@ -57,6 +75,19 @@ class ReleasedListTest(unittest.TestCase):
         for values in bbrelay.RELEASED_FINGERPRINTS.values():
             for value in values:
                 self.assertRegex(value, r"\A[0-9a-f]{64}\Z")
+
+    def test_earlier_fingerprints_are_kept(self):
+        for relative, values in EARLIER.items():
+            with self.subTest(file=relative):
+                for value in values:
+                    self.assertIn(value, bbrelay.RELEASED_FINGERPRINTS.get(relative, ()))
+
+    def test_leave_skill_files_have_fingerprints(self):
+        for relative in ("bbrelay-leave/SKILL.md", "bbrelay-leave/agents/openai.yaml"):
+            with self.subTest(file=relative):
+                self.assertIn(relative, bbrelay.RELEASED_FINGERPRINTS)
+                self.assertIn(bbrelay.fingerprint((SKILLS / relative).read_bytes()),
+                              bbrelay.RELEASED_FINGERPRINTS[relative])
 
 
 class FingerprintsToolTest(unittest.TestCase):

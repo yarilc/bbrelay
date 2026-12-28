@@ -52,6 +52,9 @@ class SkillPathsTest(BoardTestCase):
         self.assertExit(result, 0)
         self.assertInstalled(home / "share" / "bbrelay" / "skills")
         self.assertTrue(self.installed()["bbrelay-runner/SKILL.md"].endswith(EDITED))
+        for relative in ("bbrelay-leave/SKILL.md", "bbrelay-leave/agents/openai.yaml"):
+            self.assertEqual(self.installed()[relative],
+                             (home / "share" / "bbrelay" / "skills" / relative).read_bytes())
 
     def test_through_a_symbolic_link(self):
         cli = self.edited_copy("checkout")
