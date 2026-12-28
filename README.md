@@ -11,7 +11,7 @@ each worker reports back, and every report returns the turn to the
 coordinator. A worker that waits for its turn blocks inside `bbrelay wait`
 and costs no model tokens until there is work for it.
 
-bbrelay is at version 0.2.0 and still in development: the commands below
+bbrelay is at version 0.3.0 and still in development: the commands below
 are the ones available so far.
 
 ## Requirements
@@ -32,13 +32,13 @@ bbrelay skills, the five role skills and `bbrelay-leave`, below
 archive, extract it, and put its `bin/` on `PATH`:
 
 ```bash
-base=https://github.com/yarilc/bbrelay/releases/download/v0.2.0
-curl -fLO "$base/bbrelay-0.2.0.tar"
+base=https://github.com/yarilc/bbrelay/releases/download/v0.3.0
+curl -fLO "$base/bbrelay-0.3.0.tar"
 curl -fLO "$base/SHA256SUMS"
 sha256sum -c SHA256SUMS
 mkdir -p ~/.local/opt ~/.local/bin
-tar -xf bbrelay-0.2.0.tar -C ~/.local/opt
-ln -s ~/.local/opt/bbrelay-0.2.0/bin/bbrelay ~/.local/bin/bbrelay
+tar -xf bbrelay-0.3.0.tar -C ~/.local/opt
+ln -s ~/.local/opt/bbrelay-0.3.0/bin/bbrelay ~/.local/bin/bbrelay
 bbrelay --version
 ```
 
