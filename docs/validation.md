@@ -3,6 +3,45 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## Release v0.3.0
+
+### Preparation (2026-12-28)
+
+Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
+Rocky Linux 9 image `459155a169a0` with `--network=none --read-only`, the
+checkout bind-mounted read-only at its own path and a private `/work` tmpfs.
+Host test temporary directories and packaging directories were private 0700
+directories under `/tmp` (outside the workspace board ancestry).
+
+| Check | Result |
+| --- | --- |
+| `python3 -I -B tools/fingerprints.py` | Pass: `The fingerprint list already holds every role skill file; bin/bbrelay is unchanged.` (exit 0). |
+| `python3 -I -B tools/pack.py --check-tag v0.3.0` | Pass (exit 0). |
+| `python3 -I -B tools/pack.py --extract-notes 0.3.0` | Pass: printed the `0.3.0` body starting `### Added`, no `## ` heading, 2115 bytes, exit 0. |
+| Double packaging dry run into two private `/tmp` directories with `sha256sum -c SHA256SUMS`, `cmp` and `privacy.py files` | Pass: both wrote `bbrelay-0.3.0.tar` (133120 bytes) with SHA-256 `4559ff07e5073ee6a893a3d2736d50eccb12c695e1646b85aede8e892d353584`; both `SHA256SUMS` files (84 bytes) had SHA-256 `36feaf5d40ec3b9b152a637a87dbdc12f9de184a803f1be977e4876c0e08f124`; `sha256sum -c` reported `OK` on both; `cmp` of both archives and both `SHA256SUMS` exited 0; `tar -tvf` confirmed the `bbrelay-0.3.0/` layout with `LICENSE`, `bin/bbrelay` (`0755`) and all 12 skill files (`0644`), including `bbrelay-leave/{SKILL.md,agents/openai.yaml}`; `python3 -I -B .github/scripts/privacy.py files <tar> <SHA256SUMS> <extracted-notes>` exited 0; both temporary directories removed. |
+| Host `TMPDIR="$(mktemp -d /tmp/bbrelay-tests.XXXXXX)" PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v` | Pass: `Ran 294 tests in 121.978s`, `OK`, exit 0, 0 skipped; temporary `TMPDIR` removed and `find . -name __pycache__` printed nothing after removing the `bin/__pycache__` written by the test helper's `-I` subprocess. |
+| Python 3.9.25 compile of `bin/bbrelay`, `tools/pack.py`, `tests/test_pack.py`, `tests/test_readme.py` and `tests/test_workflows.py` in image `459155a169a0` | Pass: `COMPILE_OK 5` (exit 0). |
+| Python 3.9.25 `python3 -B -m unittest tests.test_pack tests.test_readme tests.test_workflows -v` in image `459155a169a0` | Pass: `Ran 37 tests in 1.918s`, `OK`, exit 0. |
+| Python 3.9.25 `python3 -B -m unittest` in image `459155a169a0` | Pass: `Ran 294 tests in 97.137s`, `OK (skipped=31)`, exit 0 (30 skips because the image has no `git`, 1 root unreadable-file skip). |
+| `git diff --check main` | Pass (exit 0). |
+| CRLF scan of `git ls-files -z` | Pass: 93 tracked files scanned, 0 with CR or CRLF. |
+| `git diff --exit-code main -- share/` | Pass (exit 0); `share/` unchanged. |
+| `grep -n '^BOARD_FORMAT = 1$' bin/bbrelay` | Pass: matched at line 28. |
+| `openspec validate --all --strict` | Pass: `4 passed, 0 failed`, exit 0 (this unit has no OpenSpec change). |
+| Markdown link, anchor and table check of `README.md`, `CHANGELOG.md` and `docs/validation.md` | Pass: `checked 3 files; problems 0`, exit 0. |
+| `python3 -I -B .github/scripts/privacy.py staged` | Pass before each commit (exit 0). |
+| `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Pass after the preparation commit and before the record commit (exit 0); the post-record-commit result is in the runner's report. |
+
+Release metadata changes: `VERSION`, `bin/bbrelay` (`VERSION = "0.3.0"`,
+`BOARD_FORMAT = 1` unchanged), `CHANGELOG.md` (`## [0.3.0] - 2026-12-28`
+above `0.2.0`, empty `## [Unreleased]` kept), and `README.md` release
+references moved to `0.3.0`; `share/` role skills untouched.
+
+Post-push follow-ups (not done in this unit): push `main`, verify the hosted
+CI run, create and push annotated tag `v0.3.0` to trigger `release.yml`, and
+verify the published release assets and their provenance attestations. The
+tag is not created here; it goes on `main` after merge.
+
 ## add-leave-skill
 
 ### Integration (2026-12-28)
