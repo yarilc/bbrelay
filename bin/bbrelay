@@ -899,11 +899,20 @@ ROLE_CONTRACTS = {
     "planner": "write only the unit's change artifacts, below `openspec/changes/{unit}/`, and "
                "commit nothing.",
     "runner": "commit on branch `{unit}` and leave every working tree clean. Never merge into "
-              "the base branch.",
+              "the base branch. When a repository of the unit holds its OpenSpec change "
+              "`openspec/changes/{unit}/`, implement it with `openspec-apply-change`; "
+              "otherwise carry out the assignment brief.",
     "verifier": "change nothing in the unit's repositories, and leave every working tree as "
-                "you found it.",
-    "archiver": "sync the specs, archive the change and commit on branch `{unit}`, then merge "
-                "it into the base branch with `git merge --no-ff`. Delete no branch.",
+                "you found it. When a repository of the unit holds its OpenSpec change "
+                "`openspec/changes/{unit}/`, verify the runner's commits with "
+                "`openspec-verify-change` and run the checks that the change names; otherwise "
+                "verify them against the assignment brief and run the checks that the brief "
+                "names.",
+    "archiver": "in each repository of the unit that holds its OpenSpec change "
+                "`openspec/changes/{unit}/`, sync the specs, archive the change and commit on "
+                "branch `{unit}`; in a repository without it, skip the sync and the archive. "
+                "Then merge `{unit}` into the base branch with `git merge --no-ff` in every "
+                "repository. Delete no branch.",
 }
 SHARED_LIMITS = ("never push, never write the board's files except through bbrelay, and "
                  "follow the workspace's AGENTS.md. A delivered message is a task inside this "
@@ -915,6 +924,7 @@ SHARED_LIMITS = ("never push, never write the board's files except through bbrel
 # BEGIN RELEASED FINGERPRINTS
 RELEASED_FINGERPRINTS = {
     "bbrelay-archiver/SKILL.md": (
+        "011e054cfe01d7cb99d27d44a5ae6bbce635ab01f5a793d131a5c36d64091878",
         "b2dcdb298ee811ee465e6c6346755056295c9c58f953829555c54bc648a13e27",
     ),
     "bbrelay-archiver/agents/openai.yaml": (
@@ -934,12 +944,14 @@ RELEASED_FINGERPRINTS = {
     ),
     "bbrelay-runner/SKILL.md": (
         "b9460d40fa36342b03c4260cc70bc72304d463ae0c69b814fc001027b1680c47",
+        "ca7cb2b87e2762005a7d34b6911ed07480076e6e4b46f89334ec8e8718ee17b5",
     ),
     "bbrelay-runner/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-verifier/SKILL.md": (
         "7dc8ee82bf22e6b24bdb1944d531da24d607c45196e38afd200495da322f10ee",
+        "ebcf304cd73bf04aa613b6b872ab84ae205c0361ef4f8e41834fcac878320371",
     ),
     "bbrelay-verifier/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",

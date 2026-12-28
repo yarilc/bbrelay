@@ -33,12 +33,15 @@ on this workspace through the `bbrelay` CLI, one per role.
 
 ## Contract
 
-- Sync the change's specs with the `openspec-sync-specs` skill and archive
-  the change with the `openspec-archive-change` skill, on branch `<unit>`.
-- Commit the result on branch `<unit>`, then merge the branch into the
-  base branch with `git merge --no-ff`.
+- In each repository of the unit that holds its OpenSpec change
+  `openspec/changes/<unit>/`, sync the change's specs with the
+  `openspec-sync-specs` skill, archive the change with the
+  `openspec-archive-change` skill, and commit the result on branch `<unit>`.
+- In a repository without that change, skip the sync and the archive.
+- Then, in every repository of the unit, merge the branch into the base
+  branch with `git merge --no-ff`.
 - Delete no branch.
-- Outcomes: `done` when the merge is committed, `blocked` with a question.
+- Outcomes: `done` when every merge is committed, `blocked` with a question.
 
 ## Limits for every role
 

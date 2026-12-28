@@ -19,11 +19,23 @@ CONTRACTS = {
     "coordinator": ("Edit no repository.",),
     "planner": ("Write only the unit's change artifacts, below `openspec/changes/<unit>/`, "
                 "and commit nothing",),
-    "runner": ("Commit on branch `<unit>`", "Never merge into the base branch."),
-    "verifier": ("Change nothing in the unit's repositories",),
+    "runner": ("Commit on branch `<unit>`", "Never merge into the base branch.",
+               "When a repository of the unit holds its OpenSpec change "
+               "`openspec/changes/<unit>/`, implement the change with the "
+               "`openspec-apply-change` skill.",
+               "Otherwise carry out the assignment brief."),
+    "verifier": ("Change nothing in the unit's repositories",
+                 "When a repository of the unit holds its OpenSpec change "
+                 "`openspec/changes/<unit>/`, verify the runner's commits with the "
+                 "`openspec-verify-change` skill, and run the checks that the change names.",
+                 "Otherwise verify them against the assignment brief, and run the checks "
+                 "that the brief names."),
     "archiver": ("`openspec-sync-specs`", "`openspec-archive-change`",
                  "merge the branch into the base branch with `git merge --no-ff`",
-                 "Delete no branch."),
+                 "Delete no branch.",
+                 "In a repository without that change, skip the sync and the archive.",
+                 "Then, in every repository of the unit, merge the branch into the base branch "
+                 "with `git merge --no-ff`."),
 }
 
 
@@ -105,6 +117,35 @@ class SkillFilesTest(unittest.TestCase):
         self.assertIn("Write only the unit's change artifacts", body)
         self.assertIn("commit nothing", body)
 
+    def test_runner_skill_text(self):
+        body = flat(split(self.read("runner"))[1])
+        self.assertIn("When a repository of the unit holds its OpenSpec change "
+                      "`openspec/changes/<unit>/`, implement the change with the "
+                      "`openspec-apply-change` skill.", body)
+        self.assertIn("Otherwise carry out the assignment brief.", body)
+
+    def test_verifier_skill_text(self):
+        body = flat(split(self.read("verifier"))[1])
+        self.assertIn("When a repository of the unit holds its OpenSpec change "
+                      "`openspec/changes/<unit>/`, verify the runner's commits with the "
+                      "`openspec-verify-change` skill, and run the checks that the change "
+                      "names.", body)
+        self.assertIn("Otherwise verify them against the assignment brief, and run the checks "
+                      "that the brief names.", body)
+
+    def test_archiver_skill_text(self):
+        body = flat(split(self.read("archiver"))[1])
+        self.assertIn("In each repository of the unit that holds its OpenSpec change "
+                      "`openspec/changes/<unit>/`, sync the change's specs with the "
+                      "`openspec-sync-specs` skill, archive the change with the "
+                      "`openspec-archive-change` skill, and commit the result on branch "
+                      "`<unit>`.", body)
+        self.assertIn("In a repository without that change, skip the sync and the archive.",
+                      body)
+        self.assertIn("Then, in every repository of the unit, merge the branch into the base "
+                      "branch with `git merge --no-ff`.", body)
+        self.assertIn("Delete no branch.", body)
+
     def test_contract_limits_for_every_role(self):
         for role in bbrelay.ROLES:
             with self.subTest(role=role):
@@ -158,6 +199,22 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
                     self.assertIn(skill, card)
                 self.assertIn("- Outcomes: %s." % ", ".join(bbrelay.OUTCOMES[role]), card)
                 self.assertIn("never push", card)
+
+    def test_card_contract_follows_the_openspec_change(self):
+        otherwise = {
+            "runner": "otherwise carry out the assignment brief",
+            "verifier": "otherwise verify them against the assignment brief and run the checks "
+                        "that the brief names",
+            "archiver": "in a repository without it, skip the sync and the archive",
+        }
+        for role in ("runner", "verifier", "archiver"):
+            with self.subTest(role=role):
+                card = bbrelay.role_card(role, "claude-code", "f" * 32, "add-foo")
+                self.assertIn("`openspec/changes/add-foo/`", card)
+                self.assertIn(otherwise[role], card)
+                if role == "archiver":
+                    self.assertIn("with `git merge --no-ff` in every repository", card)
+                    self.assertIn("Delete no branch.", card)
 
 
 if __name__ == "__main__":

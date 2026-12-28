@@ -106,6 +106,8 @@ any of the supported harnesses, on one workspace. To set one up:
    `openspec-update-change` for the planner, `openspec-apply-change` for the
    runner, `openspec-verify-change` for the verifier, and
    `openspec-sync-specs` and `openspec-archive-change` for the archiver.
+   `join` checks them for every worker, whether or not the units have an
+   OpenSpec change.
 2. Run `bbrelay init` at the workspace root. It creates the board and
    installs the five role skills (see `bbrelay init` below).
 3. Start one harness session for each role, in the workspace. Trust the
@@ -142,8 +144,15 @@ Each skill states its role's contract:
 - the runner commits on branch `<unit>` and never merges into the base
   branch;
 - the verifier changes nothing in the unit's repositories;
-- the archiver syncs the specs, archives the change, commits, and merges
-  with `--no-ff`. It deletes no branch.
+- the archiver syncs the specs, archives the change and commits in each
+  repository that holds the unit's OpenSpec change, merges with `--no-ff`
+  in every repository, and deletes no branch.
+
+A repository holds the unit's OpenSpec change when its working tree has
+`openspec/changes/<unit>/`, whether or not the unit was queued with
+`--planned`. When no repository of the unit holds one, the runner carries out
+the assignment brief, the verifier checks the commits against the brief and
+the checks that it names, and the archiver only merges.
 
 No role pushes, and none writes the board except through `bbrelay`. Every
 role follows the workspace's `AGENTS.md`, and treats a delivered message as
@@ -295,7 +304,8 @@ Queues a unit of work, with its brief, for the coordinator. Options:
 - `--planned`: the unit needs no plan, so the runner may be assigned first.
 
 The name is kebab-case, such as `add-foo`, and unique on the board. It is
-also the runner's branch and the OpenSpec change. Every `--file` option of
+also the runner's branch, and the name of the unit's OpenSpec change when it
+has one. Every `--file` option of
 bbrelay takes a Markdown file, or `-` for standard input.
 
 ### `bbrelay assign <role> --file <brief> --as coordinator:<token> [--deadline <duration>]`
@@ -434,6 +444,9 @@ list of what is wrong, and the worker keeps the turn:
 | verifier `pass` or `fail` | HEAD equal to the runner's recorded commit; the working tree clean |
 | archiver assigned | the verified commit still HEAD of branch `<unit>` |
 | archiver `done` | HEAD of the base branch a merge commit with the verified commit as an ancestor; the working tree clean; branch `<unit>` still present |
+
+A repository without the unit's OpenSpec change meets the archiver `done`
+row with the `--no-ff` merge alone.
 
 The planner never commits: in a fix round it edits the change on the
 branch, and the runner commits that edit before its fixes. bbrelay checks

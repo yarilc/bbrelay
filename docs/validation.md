@@ -3,6 +3,36 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## allow-units-without-openspec-change
+
+### Integration (2026-12-28)
+
+Environment: Linux `aarch64`, host Python 3.11.2; host tests used fresh
+private `0700` directories under `/tmp`, outside the workspace tree; Python
+3.9.25 ran in the cached Rocky Linux 9 image `459155a169a0` with
+`--network=none --read-only`, the checkout bind-mounted read-only at its own
+path and a private `/work` tmpfs.
+
+| Check | Result |
+| --- | --- |
+| Task 1.1 red: `python3 -B -m unittest tests.test_skills -v` on the unchanged skills | Failed as expected: `Ran 16 tests`, only the runner, verifier and archiver subtests of `test_role_contracts` and `test_runner_skill_text`, `test_verifier_skill_text` and `test_archiver_skill_text` failed (6 failures), each on a missing sentence; every other test passed. |
+| Task 1.2 green: `python3 -B -m unittest tests.test_skills -v` and `wc -l` | Passed: `Ran 16 tests`, `OK`, exit 0; line counts 52, 53 and 53; `git diff main -- share/` changed only the three `## Contract` sections. |
+| Task 1.3: `python3 -I -B tools/fingerprints.py`, comparison of `RELEASED_FINGERPRINTS` with `git show main:bin/bbrelay`, second run, `python3 -B -m unittest tests.test_fingerprints tests.test_skill_install -v` | Passed: every earlier path/fingerprint pair kept, exactly the three changed `SKILL.md` paths gained one each and no other entry changed; second run reported `bin/bbrelay is unchanged`; `Ran 30 tests in 2.048s`, `OK`, exit 0. |
+| Task 1.4: `python3 -B -m unittest tests.test_readme -v`; README wording review | Passed: `Ran 8 tests`, `OK`; README wording matches the D2 skill texts and the `Role contracts` and `OpenSpec change of a unit` requirements. |
+| Task 2.1 red: `python3 -B -m unittest tests.test_skills tests.test_wait -v` on the unchanged `ROLE_CONTRACTS` | Failed as expected: `Ran 33 tests`, only `test_card_contract_follows_the_openspec_change` (3 subtests) and `test_card_names_the_unit_change` (3 subtests) failed (6 failures), all on missing `openspec/changes/add-foo/`; `test_card_names_the_unit` passed. |
+| Task 2.2 green: `python3 -B -m unittest tests.test_skills tests.test_wait -v` | Passed: `Ran 33 tests in 13.078s`, `OK`, exit 0; `git diff main -- bin/bbrelay` changed only the three `ROLE_CONTRACTS` entries and the task 1.3 fingerprint block; `VERSION = "0.2.0"` and `BOARD_FORMAT = 1` unchanged. |
+| Task 2.3: `python3 -I -B tools/pack.py --check-tag "v$(cat VERSION)"` and `git diff main -- CHANGELOG.md` | Passed: exit 0; the diff touched only `## [Unreleased]`. |
+| Task 3.1: `python3 -B -m unittest tests.test_git_checks -v` | Passed: `Ran 19 tests in 6.989s`, `OK`, exit 0, including the two new characterization tests; `archiver_violations` unchanged. |
+| Task 3.2: `python3 -B -m unittest tests.test_readme -v`; comparison with `bbrelay-cycle` | Passed: `Ran 8 tests`, `OK`; the new Git-checks sentence agrees with the `Archiver handover state` requirement. |
+| Task 4.1: host `python3 -B -m unittest -v` | Passed: `Ran 278 tests in 114.928s`, `OK`, exit 0, 0 skipped; `find . -name __pycache__` printed nothing after removing the `bin/__pycache__` written by the test helper's `-I` subprocess. |
+| Task 4.2: Rocky Linux 9 (`459155a169a0`, Python 3.9.25) compile and tests | Passed: Python `3.9.25`; `compile()` of `bin/bbrelay`, `tests/test_skills.py`, `tests/test_wait.py` and `tests/test_git_checks.py` printed `COMPILE_OK 4`, exit 0; `tests.test_skills tests.test_wait tests.test_git_checks`: `Ran 52 tests in 13.632s`, `OK (skipped=18)`, exit 0 (18 skips because the image has no `git`); full suite: `Ran 278 tests in 91.473s`, `OK (skipped=31)`, exit 0 (30 skips because the image has no `git`, 1 root unreadable-file skip). |
+| Task 4.3: `python3 -I -B tools/pack.py --check-tag ...`, double packaging dry run, `sha256sum -c`, `cmp`, `privacy.py files` | Passed: every command exited 0; both runs wrote `bbrelay-0.2.0.tar` with SHA-256 `0ac880dd502beeec45821ebd9c488b8c90ba1fdd1aca42c1831621b0d0ab3993`, `sha256sum -c` reported `OK` on both, both `cmp` calls exited 0, `privacy.py files` exited 0; both temporary directories removed. |
+| Task 4.4: `git diff --check main`, CRLF scan of `git ls-files -z`, `git diff --exit-code main -- VERSION share/bbrelay/skills/bbrelay-planner share/bbrelay/skills/bbrelay-coordinator`, `agents/openai.yaml` diff, `grep -n '^BOARD_FORMAT = 1$' bin/bbrelay`, Markdown check | Passed: `git diff --check main` exit 0; 85 tracked files scanned, 0 with CR or CRLF; the `VERSION` and planner/coordinator diff exited 0; no `agents/openai.yaml` changed; `BOARD_FORMAT = 1` matched at line 28; Markdown check `checked 3 files; problems 0`, exit 0. |
+| Task 4.5: `openspec validate allow-units-without-openspec-change --strict` and `openspec validate --all --strict` | Passed: change valid, exit 0; all run reported `5 passed, 0 failed` with no issues, exit 0, 0 errors and 0 warnings. |
+| Task 4.6: Markdown check after adding this record | Passed: `checked 3 files; problems 0`, exit 0. |
+| Task 4.7: `python3 -I -B .github/scripts/privacy.py staged` before each commit and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` before this record commit | Passed: each exited 0; the post-commit `check --ref HEAD` result is in the runner's report. |
+| Python 3.12 local run | Unavailable locally: host Python is 3.11.2; hosted CI covers Python 3.12. |
+
 ## fix-bbrelay-follow-race-and-docs
 
 ### Integration (2026-12-27)

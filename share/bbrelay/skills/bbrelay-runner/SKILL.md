@@ -33,7 +33,9 @@ on this workspace through the `bbrelay` CLI, one per role.
 
 ## Contract
 
-- Implement the unit's change with the `openspec-apply-change` skill.
+- When a repository of the unit holds its OpenSpec change
+  `openspec/changes/<unit>/`, implement the change with the
+  `openspec-apply-change` skill. Otherwise carry out the assignment brief.
 - Commit on branch `<unit>`, created from the base branch when it is
   missing, and leave every working tree clean. Commit the planner's change
   artifacts too.
