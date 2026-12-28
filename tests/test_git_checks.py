@@ -7,11 +7,13 @@ from .support import NEEDS_GIT, GroupTestCase, clean_environment, git, make_repo
 
 @NEEDS_GIT
 class HandoverTestCase(GroupTestCase):
+    planned = ()
+
     def setUp(self):
         super().setUp()
         self.repo = make_repository(self.root / "repo-a")
         self.other = make_repository(self.root / "repo-b")
-        self.unit_add("add-foo", "--repos", "repo-a,repo-b")
+        self.unit_add("add-foo", "--repos", "repo-a,repo-b", *self.planned)
         self.change = self.repo / "openspec" / "changes" / "add-foo"
 
     def plan(self):
@@ -199,6 +201,37 @@ class ArchiverHandoverTest(HandoverTestCase):
         self.merge("--no-ff", "-m", "Merge add-foo")
         self.cli_report("archiver", "done")
         self.assertEqual(self.state().unit_by_name["add-foo"].status, "archived")
+
+    def test_archive_in_one_repository_and_merge_only_in_its_sibling(self):
+        self.verified()
+        self.cli_assign("archiver")
+        archive = self.repo / "openspec" / "changes" / "archive"
+        archive.mkdir(parents=True)
+        git(self.repo, "mv", "openspec/changes/add-foo", "openspec/changes/archive/add-foo")
+        git(self.repo, "commit", "-q", "-m", "Archive add-foo")
+        self.merge("--no-ff", "-m", "Merge add-foo")
+        self.cli_report("archiver", "done")
+        self.assertEqual(self.state().unit_by_name["add-foo"].status, "archived")
+        self.assertFalse((self.other / "openspec").exists())
+        proposal = (self.repo / "openspec" / "changes" / "archive" / "add-foo" /
+                    "proposal.md")
+        self.assertTrue(proposal.is_file())
+
+
+class MergeOnlyCloseTest(HandoverTestCase):
+    planned = ("--planned",)
+
+    def test_merge_only_close_of_a_unit_without_a_change(self):
+        self.run_unit()
+        self.step("verifier", "pass")
+        self.cli_assign("archiver")
+        self.merge("--no-ff", "-m", "Merge add-foo")
+        self.cli_report("archiver", "done")
+        self.assertEqual(self.state().unit_by_name["add-foo"].status, "archived")
+        self.assertFalse((self.repo / "openspec").exists())
+        self.assertFalse((self.other / "openspec").exists())
+        for repository in (self.repo, self.other):
+            self.assertTrue(git(repository, "branch", "--list", "add-foo").strip())
 
 
 class UnitsWithoutRepositoriesTest(GroupTestCase):

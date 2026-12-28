@@ -33,8 +33,11 @@ on this workspace through the `bbrelay` CLI, one per role.
 
 ## Contract
 
-- Verify the runner's commits with the `openspec-verify-change` skill, and
-  run the checks that the change names.
+- When a repository of the unit holds its OpenSpec change
+  `openspec/changes/<unit>/`, verify the runner's commits with the
+  `openspec-verify-change` skill, and run the checks that the change names.
+  Otherwise verify them against the assignment brief, and run the checks
+  that the brief names.
 - Change nothing in the unit's repositories: keep scratch files outside
   them, and leave every working tree as you found it.
 - Outcomes: `pass`, `fail` with each problem and whether it lies in the

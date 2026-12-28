@@ -6,6 +6,20 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The runner, verifier and archiver skills, and their role cards, handle
+  units without an OpenSpec change. A repository holds the unit's change
+  when its working tree has `openspec/changes/<unit>/`, whether or not the
+  unit was queued with `--planned`. Without one, the runner carries out the
+  assignment brief, the verifier checks the commits against the brief and
+  its checks, and the archiver skips `openspec-sync-specs` and
+  `openspec-archive-change` and only merges with `git merge --no-ff`. In a
+  unit with several repositories, the archiver archives only where the
+  change is. `join` still requires every worker's OpenSpec skills. After
+  updating, run `bbrelay init` to replace the earlier copies of the three
+  skills.
+
 ### Fixed
 
 - `bbrelay log --follow` reads `board.json` through one open file on each

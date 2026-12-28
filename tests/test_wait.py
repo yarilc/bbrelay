@@ -189,6 +189,19 @@ class RoleCardTest(BoardTestCase):
         self.assign("runner", unit="add-foo")
         self.assertIn("commit on branch `add-foo`", self.wait("runner"))
 
+    def test_card_names_the_unit_change(self):
+        for role in ("runner", "verifier", "archiver"):
+            with self.subTest(role=role):
+                assignment = self.assign(role, unit="add-foo", body="Step for the %s.\n" % role)
+                output = self.wait(role)
+                try:
+                    self.assertIn("`openspec/changes/add-foo/`", output)
+                    if role == "archiver":
+                        self.assertIn("merge `add-foo` into the base branch with "
+                                      "`git merge --no-ff` in every repository", output)
+                finally:
+                    self.report(role, "blocked", assignment, unit="add-foo")
+
     def test_coordinator_deliveries_end_with_its_card(self):
         self.assertCard(self.wait("coordinator"), "coordinator")
         assignment = self.assign("planner", unit="add-foo")
