@@ -1,12 +1,12 @@
-"""Tasks 6.5 and 6.6: installing the role skills, their status, removal and freshness."""
+"""Tasks 6.5 and 6.6: installing the bbrelay skills, their status, removal and freshness."""
 
 import json
 import os
 import shutil
 import unittest
 
-from .support import (REPO, BoardTestCase, add_openspec_skills, bbrelay, cli_copy,
-                      run_fingerprints)
+from .support import (REPO, BoardTestCase, add_openspec_skills, bbrelay, clean_environment,
+                      cli_copy, run_fingerprints)
 
 SKILLS = REPO / "share" / "bbrelay" / "skills"
 FOLDERS = bbrelay.SKILL_FOLDERS
@@ -188,6 +188,12 @@ class OwnCopiesTest(InstallTestCase):
         self.assertTrue(runner.is_symlink())
 
 
+def files_below(directory):
+    """Every file below `directory`, with its bytes."""
+    return {str(path.relative_to(directory)): path.read_bytes()
+            for path in sorted(directory.rglob("*")) if path.is_file()}
+
+
 class StatusAndRemovalTest(InstallTestCase):
     def test_status_after_an_edit(self):
         self.init_board()
@@ -234,6 +240,38 @@ class StatusAndRemovalTest(InstallTestCase):
         self.assertIn("36 current.", result.stdout)
         self.assertEqual(before, self.tree())
 
+    def test_status_uses_bbrelay_root_before_the_upward_search(self):
+        # Task 2.1: BBRELAY_ROOT wins over the nearest .bbrelay/ above the current directory.
+        # It pins documented behavior, so it passes before and after the documentation change.
+        self.init_board()
+        other = self.temporary / "other"
+        other.mkdir()
+        self.assertExit(self.run_cli("init", cwd=other), 0)
+        edited = other / ".claude/skills/bbrelay-planner/SKILL.md"
+        edited.write_bytes(edited.read_bytes() + b"\nEdited.\n")
+        below = other / "repo" / "deep"
+        below.mkdir(parents=True)
+        before = (self.tree(), files_below(other))
+        result = self.run_cli("skills", "status", cwd=below,
+                              environment=clean_environment(BBRELAY_ROOT=str(self.root)))
+        self.assertExit(result, 0)
+        self.assertIn("bbrelay skills in %s:" % self.root, result.stdout)
+        self.assertIn("36 current.", result.stdout)
+        self.assertNotIn("modified", result.stdout)
+        self.assertEqual(before, (self.tree(), files_below(other)))
+
+    def test_status_with_bbrelay_root_without_a_board(self):
+        # Task 2.1: a root named by BBRELAY_ROOT needs no board and gets no file.
+        empty = self.temporary / "empty"
+        empty.mkdir()
+        result = self.run_cli("skills", "status",
+                              environment=clean_environment(BBRELAY_ROOT=str(empty)))
+        self.assertExit(result, 0)
+        self.assertIn("bbrelay skills in %s:" % empty, result.stdout)
+        self.assertIn("36 missing.", result.stdout)
+        self.assertEqual(list(empty.iterdir()), [])
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_removal_with_one_modified_copy(self):
         self.init_board()
         edited = self.copy("bbrelay-runner/SKILL.md", ".claude/skills")
@@ -265,6 +303,27 @@ class StatusAndRemovalTest(InstallTestCase):
             for names in bbrelay.OPENSPEC_SKILLS.values():
                 for name in names:
                     self.assertTrue((self.root / folder / name / "SKILL.md").is_file())
+
+    def test_removal_uses_bbrelay_root(self):
+        # Task 2.1: the root that BBRELAY_ROOT names, not the directory the command runs in.
+        self.init_board()
+        outside = self.temporary / "outside"
+        decoy = outside / ".claude/skills" / RUNNER
+        decoy.parent.mkdir(parents=True)
+        decoy.write_bytes(shipped(RUNNER))
+        board_before = self.tree()
+        outside_before = files_below(outside)
+        result = self.run_cli("skills", "remove", cwd=outside,
+                              environment=clean_environment(BBRELAY_ROOT=str(self.root)))
+        self.assertExit(result, 0)
+        self.assertIn("36 bbrelay skill files removed, 0 kept.", result.stdout)
+        remaining = [str(path.relative_to(self.root))
+                     for folder in FOLDERS for path in (self.root / folder).rglob("*")
+                     if "bbrelay-" in str(path.relative_to(self.root))]
+        self.assertEqual(remaining, [])
+        self.assertEqual(board_before, self.tree())
+        self.assertTrue(self.board.board_json.is_file())
+        self.assertEqual(outside_before, files_below(outside))
 
     def test_removal_keeps_unrelated_files_in_a_role_skill(self):
         self.init_board()

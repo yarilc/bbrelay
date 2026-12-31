@@ -52,7 +52,7 @@ class NormalizationTest(unittest.TestCase):
 class ReleasedListTest(unittest.TestCase):
     def assertFingerprinted(self, directory, cli=bbrelay):
         missing = cli.missing_fingerprints(cli.shipped_skills(directory))
-        self.assertEqual(missing, [], "role skill files without a released fingerprint: %s; "
+        self.assertEqual(missing, [], "bbrelay skill files without a released fingerprint: %s; "
                                       "run tools/fingerprints.py" % ", ".join(missing))
 
     def test_every_skill_file_has_its_fingerprint(self):
@@ -70,7 +70,7 @@ class ReleasedListTest(unittest.TestCase):
         self.assertIn("bbrelay-runner/SKILL.md", str(caught.exception))
         self.assertNotIn("bbrelay-planner", str(caught.exception))
 
-    def test_list_keys_are_role_skill_files(self):
+    def test_list_keys_are_bbrelay_skill_files(self):
         self.assertLessEqual(set(bbrelay.RELEASED_FINGERPRINTS), set(bbrelay.skill_paths()))
         for values in bbrelay.RELEASED_FINGERPRINTS.values():
             for value in values:

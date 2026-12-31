@@ -40,11 +40,12 @@ EXIT_DEADLINE = 4
 
 EXIT_CODES_HELP = """\
 exit codes:
-  0  success; for wait, it is your turn
-  1  internal error
-  2  the command was refused
-  3  wait: idle timeout; run the same wait command again
-  4  wait: an open assignment's deadline expired (coordinator only)
+  0    success; for wait, it is your turn
+  1    internal error
+  2    the command was refused
+  3    wait: idle timeout; run the same wait command again
+  4    wait: an open assignment's deadline expired (coordinator only)
+  130  interrupted with Ctrl-C
 """
 
 SCAN_INTERVAL = 2.0
@@ -1632,8 +1633,8 @@ def command_unit_add(arguments):
     name = arguments.name
     if not UNIT_PATTERN.match(name):
         raise Refusal("unit names are kebab-case, such as add-foo, and %r is not; the name is "
-                      "also the runner's branch and the OpenSpec change. Nothing was written."
-                      % name)
+                      "also the runner's branch, and the name of the unit's OpenSpec change "
+                      "when it has one. Nothing was written." % name)
     if not BRANCH_PATTERN.match(arguments.base) or ".." in arguments.base:
         raise Refusal("--base names a branch, such as main, and %r is not one" % arguments.base)
     repos = normalize_repos(arguments.repos)
@@ -2212,8 +2213,8 @@ def build_parser():
         sub.set_defaults(function=function)
         return sub
 
-    add("init", command_init, "create the board .bbrelay/ and install the role skills in the "
-                             "current directory")
+    add("init", command_init, "create the board .bbrelay/ and install the bbrelay skills in "
+                             "the current directory")
 
     sub = add("join", command_join, "register this session in a role and print its token")
     sub.add_argument("role", help="one of: " + ", ".join(ROLES))
@@ -2300,14 +2301,15 @@ def build_parser():
                      help="follow new lines until the unit is archived or abandoned, or "
                           "until Ctrl-C")
 
-    skills = add("skills", None, "show or remove the role skill copies in the workspace")
+    skills = add("skills", None, "show or remove the bbrelay skill copies in the workspace")
     skill_commands = skills.add_subparsers(dest="skills_command", metavar="<skills command>")
     skill_commands.required = True
     for name, function, summary in (
             ("status", command_skills_status,
-             "list each role skill file as current, outdated, modified or missing"),
+             "list each bbrelay skill file as current, outdated, modified or missing"),
             ("remove", command_skills_remove,
-             "delete the role skill files that bbrelay wrote, and keep the others")):
+             "delete the bbrelay skill files that match a bbrelay release, and keep the "
+             "others")):
         sub = skill_commands.add_parser(name, help=summary, description=summary,
                                         epilog=EXIT_CODES_HELP,
                                         formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -1,4 +1,4 @@
-"""Task 6.1: the five role skills and their Codex policy files."""
+"""Task 6.1: the six bbrelay skills and their Codex policy files."""
 
 import re
 import unittest

@@ -17,8 +17,8 @@ These guidelines apply to every contributor, human or agent.
 ## Layout
 
 - `bin/bbrelay`: the CLI.
-- `share/bbrelay/skills/<name>/`: the role skills, found from the CLI's own
-  resolved path.
+- `share/bbrelay/skills/<name>/`: the bbrelay skills, the five role skills and
+  `bbrelay-leave`, found from the CLI's own resolved path.
 - `tests/`: the unit tests, standard library `unittest` only.
 - `tools/`: maintainer scripts, such as the release packer.
 - `docs/validation.md`: the record of every check that a change ran.
@@ -33,7 +33,7 @@ These guidelines apply to every contributor, human or agent.
   a CLI refuses a board that another version created. Do not add board
   migrations. Increase `BOARD_FORMAT` in `bin/bbrelay` when the board layout
   or the message format changes.
-- After editing a role skill in `share/bbrelay/skills/`, run
+- After editing a bbrelay skill in `share/bbrelay/skills/`, run
   `python3 -I tools/fingerprints.py`: the tests fail while a skill file has
   no fingerprint in the CLI's list. Never remove a fingerprint, since
   `init` and `skills remove` recognize the copies of earlier releases by it
@@ -59,14 +59,17 @@ the reason.
 - Enable the privacy hooks on a pushing clone: run `python3 -I
   .github/scripts/privacy.py hooks install` from here, and run `python3 -I
   .github/scripts/privacy.py check --ref <ref>` for every branch and tag
-  before pushing it. A clone that still has the `hull-core` hooks installed
-  runs `python3 -I ../hull-core/.github/scripts/privacy.py hooks remove`
-  first, because the installer refuses hook files it does not own.
+  before pushing it. A clone that still has hooks from the `hull` monorepo,
+  formerly `hull-core`, installed runs
+  `python3 -I ../hull/.github/scripts/privacy.py hooks remove` first, because
+  the installer refuses hook files it does not own.
 - Never commit workstation paths, personal data or credentials.
 
 ## Releases
 
-1. Update `VERSION`, `CHANGELOG.md` and the version in `bin/bbrelay`.
+1. Update `VERSION`, `CHANGELOG.md`, the version in `bin/bbrelay`, and in
+   `README.md` the version in its introduction and the tag, archive and
+   folder names in "Installation".
 2. Run `python3 -I tools/fingerprints.py` to add the shipped skills'
    fingerprints to the CLI.
 3. Run the suite.
