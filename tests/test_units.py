@@ -32,6 +32,9 @@ class UnitQueueTest(GroupTestCase):
         for name in ("Add_Foo", "add--foo", "-add", "add-foo-", "1-add", "add foo", "add-foo"):
             result = self.as_role("coordinator", "unit", "add", name, "--file", self.text_file())
             self.assertExit(result, 2)
+            if name == "Add_Foo":
+                self.assertIn("the name of the unit's OpenSpec change when it has one",
+                              result.stderr)
         self.assertEqual(before, self.tree())
 
     def test_only_the_coordinator_queues_units(self):

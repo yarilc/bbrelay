@@ -6,6 +6,23 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The `--help` summaries of `bbrelay init` and the `bbrelay skills` commands
+  say "bbrelay skills" for the six shipped skills. The exit code list of
+  `bbrelay --help` and of every command's help names `130`, the code of an
+  interrupt with Ctrl-C. The refusal of an invalid unit name says that the
+  name is also the name of the unit's OpenSpec change when it has one.
+
+### Fixed
+
+- `README.md` says that `bbrelay skills status` and `bbrelay skills remove`
+  work on the directory that `BBRELAY_ROOT` names, or else on the nearest
+  `.bbrelay/` found from the current directory upwards, or else on the
+  current directory. It lists exit code `130`, says "bbrelay skills" where it
+  covers all six skills, and its release steps name the `README.md` version
+  references.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

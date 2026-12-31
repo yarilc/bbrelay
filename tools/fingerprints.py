@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
-"""Add the fingerprints of the current role skills to bin/bbrelay (design D12).
+"""Add the fingerprints of the current bbrelay skills to bin/bbrelay (design D12).
 
-The CLI embeds the SHA-256 of the normalized text of every role skill file
+The CLI embeds the SHA-256 of the normalized text of every bbrelay skill file
 that bbrelay has shipped, so that `init` and `skills remove` recognize their
 own copies from any release. This script adds the files in
 share/bbrelay/skills/ to that list. It never removes an entry, and a second
@@ -63,7 +63,7 @@ def main():
             added.append(relative)
     updated = text[:start] + render(fingerprints) + text[end:]
     if updated == text:
-        print("The fingerprint list already holds every role skill file; %s is unchanged."
+        print("The fingerprint list already holds every bbrelay skill file; %s is unchanged."
               % CLI.relative_to(ROOT))
         return 0
     temporary = CLI.with_name(".bbrelay.fingerprints.tmp")

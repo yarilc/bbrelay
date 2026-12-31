@@ -1,4 +1,4 @@
-"""Task 6.2: the CLI finds its role skills from its own resolved path (design D14)."""
+"""Task 6.2: the CLI finds its bbrelay skills from its own resolved path (design D14)."""
 
 import os
 import shutil

@@ -13,7 +13,7 @@ from .support import REPO, BoardTestCase, bbrelay
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 FENCE = re.compile(r"```[a-z]*\n(.*?)```", re.S)
 OPTION = re.compile(r"(?<![\w-])(--[a-z][a-z-]*)")
-EXIT_ROW = re.compile(r"(?m)^\| ([0-9]) \|")
+EXIT_ROW = re.compile(r"(?m)^\| ([0-9]+) \|")
 GROUPS = {"unit": ["abandon", "add", "resume"], "skills": ["remove", "status"]}
 
 
@@ -113,7 +113,7 @@ class ReadmeTest(BoardTestCase):
         self.assertIn("sha256sum -c SHA256SUMS", text)
         self.assertIn("bbrelay skills remove", text)
         releasing = " ".join(self.section("## Releasing").split())
-        for step in ("`VERSION`", "`CHANGELOG.md`", "python3 -I tools/fingerprints.py",
+        for step in ("`VERSION`", "`CHANGELOG.md`", "`README.md`", "python3 -I tools/fingerprints.py",
                      "python3 -m unittest", "python3 -I tools/pack.py", "Tag `v<version>`",
                      "`SHA256SUMS`", "A published asset is never replaced"):
             self.assertIn(step, releasing)
@@ -136,10 +136,10 @@ class ReadmeTest(BoardTestCase):
             self.assertIn(text, releasing)
 
     def test_exit_codes_match_the_cli(self):
-        documented = EXIT_ROW.findall(self.readme)
-        listed = re.findall(r"(?m)^  ([0-9])  \S", self.help_text())
+        documented = [int(code) for code in EXIT_ROW.findall(self.readme)]
+        listed = [int(code) for code in re.findall(r"(?m)^  ([0-9]+) +\S", self.help_text())]
         self.assertEqual(sorted(documented), sorted(listed))
-        self.assertEqual(sorted(listed), ["0", "1", "2", "3", "4"])
+        self.assertEqual(sorted(listed), [0, 1, 2, 3, 4, 130])
 
     def section(self, heading):
         start = self.readme.index("\n%s\n" % heading)

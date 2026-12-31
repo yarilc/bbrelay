@@ -3,6 +3,57 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## align-bbrelay-docs-and-specs
+
+### Integration (2026-12-31)
+
+Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
+Rocky Linux 9 image `459155a169a0` with `--network=none --pull=never
+--read-only`, the checkout bind-mounted read-only at its own path and a
+private `/work` tmpfs. Host test temporary directories were private 0700
+directories under `/tmp`, outside the workspace tree (design D8), and were
+removed afterwards; no `bin/__pycache__/` was left. The two full-suite runs
+were started by subagents from prepared scripts, each with its own scratch
+directory and log, and each report was checked against its log.
+
+| Check | Result |
+| --- | --- |
+| 1.1 `python3 -B -m unittest tests.test_readme -v`; `grep -n "install the role skills" README.md` and `grep -n "role skills load" README.md`; `grep -n "five role skills" README.md` | Pass: `Ran 9 tests`, `OK`. Both greps print nothing. The three lines of the last grep (30, 113 and 232) each name the five role skills as part of the six bbrelay skills, with `bbrelay-leave`. |
+| 1.2 `bin/bbrelay init --help`, `skills --help`, `skills status --help` and `skills remove --help`; `grep -n "role skill" bin/bbrelay` | Pass: each help prints its new "bbrelay skills" summary, and the grep prints nothing (the invocation hint of `command_init` splits the words over two lines). |
+| 1.3 `python3 -I -B tools/fingerprints.py` | Pass: `The fingerprint list already holds every bbrelay skill file; bin/bbrelay is unchanged.` (exit 0). `git diff main -- bin/bbrelay` holds only the edits of this change: the four help summaries, `EXIT_CODES_HELP` and the unit-name refusal. |
+| 1.4 `grep -n "role skill" AGENTS.md` | Pass: prints only the layout bullet (line 20), which names the five role skills as part of the bbrelay skills. |
+| 1.5 `python3 -B -m unittest tests.test_skills tests.test_skill_install tests.test_skill_paths tests.test_fingerprints -v` | Pass: `Ran 60 tests`, `OK`; the list holds `test_list_keys_are_bbrelay_skill_files`. |
+| 1.6 `git diff --exit-code main -- openspec/specs/` | Pass (exit 0): `openspec/specs/bbrelay-skills/spec.md` is unchanged before archive (design D2). |
+| 2.1 `python3 -B -m unittest tests.test_skill_install -v` with `test_status_uses_bbrelay_root_before_the_upward_search`, `test_status_with_bbrelay_root_without_a_board` and `test_removal_uses_bbrelay_root` | Pass: `Ran 29 tests`, `OK`. The three tests pin behavior that already existed: they also pass on the unchanged `bin/bbrelay` of `main` (a `git archive main` copy with the new test file, `Ran 3 tests`, `OK`), so they have no red phase. |
+| 2.2 `python3 -B -m unittest tests.test_readme -v` after the two root passages | Pass: `Ran 9 tests`, `OK`. The text names `BBRELAY_ROOT` first, then the nearest `.bbrelay/` from the current directory upwards, then the current directory, as `find_root()` and the requirement "Root of the skill commands" say. |
+| 3.1 red: `tests.test_readme` with `EXIT_ROW`, the help pattern and the list of codes changed | Failed as expected: one failure, `test_exit_codes_match_the_cli`, with `[0, 1, 2, 3, 4] != [0, 1, 2, 3, 4, 130]`; no other test failed. |
+| 3.2 green: `130` added to `EXIT_CODES_HELP` and to `## Exit codes` | Pass: `tests.test_readme` `Ran 9 tests`, `OK`; `bin/bbrelay --help` and `bin/bbrelay wait --help` end with the six codes `0`, `1`, `2`, `3`, `4` and `130`. |
+| 3.3 red: "`README.md`" added to the steps that `test_release_names_match_version` expects | Failed as expected: `FAILED (failures=1)`, only `test_release_names_match_version`, because "`README.md`" was not in the "Releasing" section. |
+| 3.3 green: step 1 of "Releasing" in `README.md` and of "Releases" in `AGENTS.md` | Pass: `tests.test_readme` `Ran 9 tests`, `OK`. |
+| 3.4 red: `test_invalid_or_duplicate_name` asserts the new wording of the refusal of `Add_Foo` | Failed as expected: `FAILED (failures=1)`, only `test_invalid_or_duplicate_name`; the refusal still said "the OpenSpec change". |
+| 3.4 green: the unit-name refusal and the hook removal sentence | Pass: `tests.test_units` `Ran 10 tests`, `OK`, and the board is unchanged after each refusal. `grep -n "hull-core" AGENTS.md` prints only the "formerly `hull-core`" mention; `test -f ../hull/.github/scripts/privacy.py` succeeds; `python3 -I ../hull/.github/scripts/privacy.py hooks --help` lists `remove`. |
+| 4.1 `python3 -I -B tools/pack.py --check-tag "v$(cat VERSION)"`; `git diff main -- CHANGELOG.md` | Pass (exit 0). The diff has one hunk, under `## [Unreleased]`, and removes no line. |
+| 4.2 Host `TMPDIR="$(mktemp -d /tmp/bbrelay-tests.XXXXXX)" PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v` | Pass: `Ran 297 tests in 122.409s`, `OK`, exit 0, 0 skipped (294 tests before this change plus the 3 new ones); the temporary `TMPDIR` was removed. |
+| 4.3 Python 3.9.25 compile of `bin/bbrelay`, `tools/fingerprints.py`, `tests/test_readme.py`, `tests/test_skill_install.py`, `tests/test_units.py`, `tests/test_skills.py`, `tests/test_skill_paths.py` and `tests/test_fingerprints.py` in image `459155a169a0` | Pass: `COMPILE_OK 8` (exit 0). |
+| 4.3 Python 3.9.25 `python3 -B -m unittest -v` in image `459155a169a0` | Pass: `Ran 297 tests in 98.326s`, `OK (skipped=31)`, exit 0 (30 skips because the image has no `git`, 1 root unreadable-file skip). |
+| 4.4 `git diff --check main` | Pass (exit 0). |
+| 4.4 CRLF scan of `git ls-files -z` | Pass: 93 tracked files scanned, 0 with CR or CRLF. |
+| 4.4 `git diff --exit-code main -- VERSION share/` | Pass (exit 0): `VERSION` (`0.3.0`) and `share/` unchanged; `BOARD_FORMAT = 1` unchanged (`grep -n '^BOARD_FORMAT = 1$' bin/bbrelay`, line 28). |
+| 4.4 Markdown link, anchor and table check of `README.md`, `AGENTS.md`, `CHANGELOG.md` and `docs/validation.md` | Pass: `checked 4 files; problems 0`, exit 0, before and after this record was written. |
+| 4.5 `openspec validate align-bbrelay-docs-and-specs --strict` | Pass: `Change 'align-bbrelay-docs-and-specs' is valid`, exit 0. |
+| 4.5 `openspec validate --all --strict` | Pass: `Totals: 5 passed, 0 failed (5 items)`, exit 0, with 0 errors and 0 warnings. |
+| 4.7 `python3 -I -B .github/scripts/privacy.py staged` | Pass before each commit (exit 0). |
+| 4.7 `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Pass after the implementation commit (exit 0). The results after the record commit, for `HEAD` and for `align-bbrelay-docs-and-specs`, are in the runner's report, because a record cannot hold the result of the commit that contains it. |
+
+No check was unavailable. The hosted CI, which runs the suite on Python 3.9 and
+3.12 after a push, is not run here; nothing is pushed until the maintainer asks.
+
+Not changed: `VERSION` stays `0.3.0`; `share/bbrelay/skills/`,
+`RELEASED_FINGERPRINTS` and `BOARD_FORMAT` are untouched, so a live board
+created by `bbrelay 0.3.0` keeps working; the workspace's `.bbrelay/` board was
+not read or written. No release follows: the `## [Unreleased]` notes ship with
+the next release.
+
 ## Release v0.3.0
 
 ### Publication (2026-12-28)

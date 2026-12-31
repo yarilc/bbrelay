@@ -25,7 +25,7 @@ Every command other than `init`, `skills status` and `skills remove` SHALL use t
 - **THEN** the command uses the workspace root's board
 
 #### Scenario: No board
-- **WHEN** a command other than `init` runs where no board is found and `BBRELAY_ROOT` is unset
+- **WHEN** a command other than `init`, `skills status` and `skills remove` runs where no board is found and `BBRELAY_ROOT` is unset
 - **THEN** it exits with code 2 and its message names `bbrelay init`
 
 ### Requirement: Board version compatibility

@@ -78,7 +78,7 @@ Then remove the link or the `PATH` entry, and the extracted folder.
 
 ## Quick start
 
-Create the board and install the role skills at the workspace root:
+Create the board and install the bbrelay skills at the workspace root:
 
 ```bash
 cd <workspace>
@@ -110,7 +110,8 @@ any of the supported harnesses, on one workspace. To set one up:
    `join` checks them for every worker, whether or not the units have an
    OpenSpec change.
 2. Run `bbrelay init` at the workspace root. It creates the board and
-   installs the five role skills (see `bbrelay init` below).
+   installs the six bbrelay skills, the five role skills and `bbrelay-leave`
+   (see `bbrelay init` below).
 3. Start one harness session for each role, in the workspace. Trust the
    workspace in each Pi session first: Pi reads the project's
    `.agents/skills/` only in a trusted project.
@@ -133,13 +134,13 @@ any of the supported harnesses, on one workspace. To set one up:
 6. Ask the coordinator for the first unit. It queues it with
    `bbrelay unit add` and assigns its first step.
 
-The role skills load only when the operator invokes them: their front
+The bbrelay skills load only when the operator invokes them: their front
 matter sets `disable-model-invocation: true`, and each ships
 `agents/openai.yaml`, which hides it from the Codex model. They also set
 `allowed-tools: Bash(bbrelay:*)`, so a harness that honors the field runs
 `bbrelay` without asking each time.
 
-Each skill states its role's contract:
+Each role skill states its role's contract:
 - the coordinator edits no repository;
 - the planner writes only the unit's change artifacts and commits nothing;
 - the runner commits on branch `<unit>` and never merges into the base
@@ -217,8 +218,10 @@ board through the `BBRELAY_ROOT` environment variable, which names the
 workspace root, or else by walking up from the current directory. Each of
 them, and `init` too, refuses a board that another bbrelay version created,
 and leaves it unchanged: see "Upgrades" below. The two skill commands
-neither read nor change the board: they work on the workspace root of a
-board of any bbrelay version, or else on the current directory.
+neither read nor change the board: they work on the directory that
+`BBRELAY_ROOT` names, or else on the workspace root of a board of any
+bbrelay version found from the current directory upwards, or else on the
+current directory.
 
 ### `bbrelay init`
 
@@ -411,8 +414,9 @@ Lists each bbrelay skill file in the three skill folders as:
 - modified, when it matches no release, or is a link;
 - missing.
 
-The skill commands work on the workspace root of the board, of any bbrelay
-version, or else on the current directory.
+The skill commands work on the directory that `BBRELAY_ROOT` names, or else
+on the workspace root of a board of any bbrelay version found from the
+current directory upwards, or else on the current directory.
 
 ### `bbrelay skills remove`
 
@@ -578,6 +582,7 @@ starts a new board.
 | 2 | The command was refused. The message says why. |
 | 3 | `wait` reached its timeout. Run the same command again. |
 | 4 | `wait`: an open assignment's deadline expired (coordinator only). |
+| 130 | Interrupted with Ctrl-C, without a traceback. |
 
 ## Development
 
@@ -595,10 +600,12 @@ required status check of `main`.
 
 Releases are driven by tags. For maintainers:
 
-1. Update `VERSION`, the `VERSION` constant in `bin/bbrelay` and
-   `CHANGELOG.md`, with an `## [Unreleased]` section before `## [<version>]`.
+1. Update `VERSION`, the `VERSION` constant in `bin/bbrelay`, `CHANGELOG.md`,
+   with an `## [Unreleased]` section before `## [<version>]`, and in
+   `README.md` the version in its introduction and the tag, archive and
+   folder names in "Installation".
 2. Run `python3 -I tools/fingerprints.py`, which adds the fingerprints of the
-   current role skills to the CLI, so that later releases recognize their
+   current bbrelay skills to the CLI, so that later releases recognize their
    copies.
 3. Run the suite with `python3 -m unittest`, and commit on `main`.
 4. Check the release metadata locally with
