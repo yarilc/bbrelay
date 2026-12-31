@@ -160,7 +160,7 @@ The CLI SHALL embed the fingerprint of every file of every bbrelay skill that an
 - **THEN** `join` exits with code 2, names `bbrelay-leave/SKILL.md (missing)` and `bbrelay init`, and registers nothing
 
 ### Requirement: Skill status and removal
-`bbrelay skills status` SHALL list each bbrelay skill file in the three folders as current, outdated (it matches an earlier release), modified (it matches no release) or missing. `bbrelay skills remove` SHALL delete the bbrelay skill files that match a released fingerprint, and the bbrelay skill folders that are then empty, and report the others by path. Both SHALL work on the workspace root of a board of any version, or else on the current directory, and SHALL neither read nor change the board.
+`bbrelay skills status` SHALL list each bbrelay skill file in the three folders as current, outdated (it matches an earlier release), modified (it matches no release) or missing. `bbrelay skills remove` SHALL delete the bbrelay skill files that match a released fingerprint, and the bbrelay skill folders that are then empty, and report the others by path. Both SHALL work on the root that "Root of the skill commands" selects, and SHALL neither read nor change the board.
 
 #### Scenario: Status after an edit
 - **WHEN** the operator edited `.claude/skills/bbrelay-planner/SKILL.md` and runs `bbrelay skills status`
@@ -306,3 +306,18 @@ The leave skill SHALL make the session leave only its own role and never leave o
 #### Scenario: Leave skill text
 - **WHEN** a test reads the `bbrelay-leave` skill
 - **THEN** it names `bbrelay leave --as <role>:<token>`, `bbrelay release <role>`, `bbrelay wait`, `bbrelay revoke` and the shared limits, and says to tell the operator and name the request
+
+### Requirement: Root of the skill commands
+`bbrelay skills status` and `bbrelay skills remove` SHALL work on the directory that `BBRELAY_ROOT` names, whether or not it holds a board. Without `BBRELAY_ROOT` they SHALL work on the nearest directory, from the current directory upwards, that holds `.bbrelay/`, whatever the board's version, or else on the current directory.
+
+#### Scenario: Status of the root that BBRELAY_ROOT names
+- **WHEN** `BBRELAY_ROOT` names a workspace root where `init` ran, and the operator runs `bbrelay skills status` in a directory below another workspace root that holds a board
+- **THEN** it exits with code 0 and lists the copies of the root that `BBRELAY_ROOT` names, all current
+
+#### Scenario: Removal in the root that BBRELAY_ROOT names
+- **WHEN** `BBRELAY_ROOT` names a workspace root where `init` ran and no copy was edited, and the operator runs `bbrelay skills remove` in a directory outside it
+- **THEN** it deletes the 36 copies of that root, leaves the board of that root and the directory it ran in unchanged, and exits with code 0
+
+#### Scenario: BBRELAY_ROOT without a board
+- **WHEN** `BBRELAY_ROOT` names a directory that holds no `.bbrelay/` and no bbrelay skill copy, and the operator runs `bbrelay skills status`
+- **THEN** it exits with code 0, lists every bbrelay skill file of that directory as missing, and creates nothing

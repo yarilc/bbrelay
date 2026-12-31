@@ -78,6 +78,10 @@ The CLI SHALL find its bbrelay skills at `share/bbrelay/skills/` next to the par
 - **WHEN** a test reads the "Setting up a group" section of `README.md`
 - **THEN** it shows how to invoke `bbrelay-leave` in each supported harness, and names `bbrelay leave` and `bbrelay release <role>`
 
+#### Scenario: Interrupt exit code documented
+- **WHEN** a test reads the exit code table of `README.md` and the exit code list of `bbrelay --help`
+- **THEN** both list exactly the codes `0`, `1`, `2`, `3`, `4` and `130`
+
 ### Requirement: Continuous integration
 `.github/workflows/ci.yml` SHALL run on pushes to `main`, on pull requests and through `workflow_call`, with read-only contents permission. It SHALL run the publication privacy check, the static and release metadata checks, the test suite on Python 3.9 and 3.12, and the packaging dry run. One job named `verify` SHALL succeed only when every one of them succeeded.
 
@@ -156,8 +160,12 @@ A pushed tag matching `v*.*.*` SHALL run `ci.yml`, and then a job that checks th
 - **THEN** it exits with code 0
 
 ### Requirement: Release verification documentation
-`README.md` SHALL show how to check a release with `gh attestation verify` for the archive, and with `SHA256SUMS` alone when `gh` is not available, which proves integrity but not provenance. Its "Releasing" section SHALL describe the tag-driven release workflow.
+`README.md` SHALL show how to check a release with `gh attestation verify` for the archive, and with `SHA256SUMS` alone when `gh` is not available, which proves integrity but not provenance. Its "Releasing" section SHALL describe the tag-driven release workflow. Its first step SHALL name every version reference to update: `VERSION`, the `VERSION` constant in `bin/bbrelay`, `CHANGELOG.md`, and the version, tag, archive and folder names in `README.md`.
 
 #### Scenario: Documented verification
 - **WHEN** a test reads the README's "Installation" and "Releasing" sections
 - **THEN** they hold `gh attestation verify bbrelay-<version>.tar --repo yarilc/bbrelay`, the checksum-only note and the release workflow
+
+#### Scenario: Version references in the release steps
+- **WHEN** a test reads the README's "Releasing" section
+- **THEN** its steps name `README.md` beside `VERSION`, `bin/bbrelay` and `CHANGELOG.md`, and every release name in `README.md` equals `VERSION`
