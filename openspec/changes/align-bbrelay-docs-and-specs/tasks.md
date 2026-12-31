@@ -49,8 +49,8 @@ Work on the branch `align-bbrelay-docs-and-specs`. Leave `VERSION` (`0.3.0`), `s
   - `git diff --exit-code main -- VERSION share/`;
   - a Markdown check of `README.md`, `AGENTS.md`, `CHANGELOG.md` and `docs/validation.md`, for relative links and anchors and for GFM table rows whose cell count differs from the header.
 - [x] 4.5 Run `openspec validate align-bbrelay-docs-and-specs --strict` and `openspec validate --all --strict`. Verify that both exit 0 with 0 errors and 0 warnings.
-- [ ] 4.6 Add a `## align-bbrelay-docs-and-specs` section above `## Release v0.3.0` in `docs/validation.md`. It holds an `### Integration (<date>)` table: every check of groups 1 to 4 with its result, the red and green runs of tasks 3.1 to 3.4, the pass-before-and-after note of task 2.1, and each unavailable check with its reason. Name the environment, and write no workstation path. Verify that the Markdown check of task 4.4 still passes.
-- [ ] 4.7 Before each commit, run `python3 -I -B .github/scripts/privacy.py staged`. After the last commit, run `python3 -I -B .github/scripts/privacy.py check --ref HEAD` and `python3 -I .github/scripts/privacy.py check --ref align-bbrelay-docs-and-specs`. Verify that each exits 0, and record the results.
+- [x] 4.6 Add a `## align-bbrelay-docs-and-specs` section above `## Release v0.3.0` in `docs/validation.md`. It holds an `### Integration (<date>)` table: every check of groups 1 to 4 with its result, the red and green runs of tasks 3.1 to 3.4, the pass-before-and-after note of task 2.1, and each unavailable check with its reason. Name the environment, and write no workstation path. Verify that the Markdown check of task 4.4 still passes.
+- [x] 4.7 Before each commit, run `python3 -I -B .github/scripts/privacy.py staged`. After the last commit, run `python3 -I -B .github/scripts/privacy.py check --ref HEAD` and `python3 -I .github/scripts/privacy.py check --ref align-bbrelay-docs-and-specs`. Verify that each exits 0, and record the results.
 
 ## Workflow follow-up
 
