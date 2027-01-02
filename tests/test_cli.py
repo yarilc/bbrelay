@@ -29,7 +29,7 @@ class CliTest(BoardTestCase):
     def test_help_lists_every_exit_code(self):
         result = self.run_cli("--help")
         self.assertExit(result, 0)
-        for code in ("0", "1", "2", "3", "4"):
+        for code in ("0", "1", "2", "3", "4", "5", "130"):
             self.assertRegex(result.stdout, r"(?m)^\s+%s\s+\S" % code)
 
     def test_shebang_runs_python_isolated(self):

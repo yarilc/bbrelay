@@ -37,6 +37,7 @@ EXIT_ERROR = 1
 EXIT_REFUSED = 2
 EXIT_IDLE = 3
 EXIT_DEADLINE = 4
+EXIT_STALE = 5
 
 EXIT_CODES_HELP = """\
 exit codes:
@@ -45,6 +46,7 @@ exit codes:
   2    the command was refused
   3    wait: idle timeout; run the same wait command again
   4    wait: an open assignment's deadline expired (coordinator only)
+  5    wait: the assigned worker is unregistered or stale (coordinator only)
   130  interrupted with Ctrl-C
 """
 
@@ -53,6 +55,7 @@ HEARTBEAT_INTERVAL = 30.0
 DEFAULT_TIMEOUT = 3600.0
 ROUNDS_PER_GRANT = 5
 PUBLISH_ATTEMPTS = 1000
+NOTE_MAX_LENGTH = 200
 
 # Harness profiles (design D7), with the values that Q1 measured:
 # - `ai_agent`: the AI_AGENT value the harness sets, as documented; a value
@@ -231,6 +234,9 @@ class Board:
 
     def heartbeat_path(self, role):
         return self.roles / (role + ".alive")
+
+    def note_path(self, role):
+        return self.roles / (role + ".note")
 
 
 def parse_board_description(board, data):
@@ -786,11 +792,18 @@ def read_registration(board, role):
     return data
 
 
-def heartbeat_age(board, role):
+def heartbeat_mtime(board, role):
     try:
-        return max(0.0, now() - board.heartbeat_path(role).stat().st_mtime)
+        return board.heartbeat_path(role).stat().st_mtime
     except FileNotFoundError:
         return None
+
+
+def heartbeat_age(board, role, moment=None):
+    mtime = heartbeat_mtime(board, role)
+    if mtime is None:
+        return None
+    return max(0.0, (now() if moment is None else moment) - mtime)
 
 
 def touch_heartbeat(board, role, create=True):
@@ -801,6 +814,55 @@ def touch_heartbeat(board, role, create=True):
     except FileNotFoundError:
         if create:
             path.touch()
+
+
+def validate_note(value):
+    if not HEADER_VALUE.match(value):
+        raise Refusal("--note must be a single line without control characters")
+    cleaned = value.strip()
+    if not cleaned:
+        raise Refusal("--note must not be empty")
+    if len(cleaned) > NOTE_MAX_LENGTH:
+        raise Refusal("--note must be at most %d characters (got %d)"
+                      % (NOTE_MAX_LENGTH, len(cleaned)))
+    return cleaned
+
+
+def write_note(board, role, text):
+    temporary = write_temporary(board, (text + "\n").encode("utf-8"))
+    try:
+        os.replace(str(temporary), str(board.note_path(role)))
+        fsync_directory(board.roles)
+    except BaseException:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def read_note(board, role):
+    try:
+        content = board.note_path(role).read_text(encoding="utf-8")
+    except (FileNotFoundError, OSError, UnicodeDecodeError):
+        return None
+    lines = content.splitlines()
+    if not lines:
+        return None
+    first = lines[0]
+    if not HEADER_VALUE.match(first):
+        return None
+    cleaned = first.strip()
+    return cleaned or None
+
+
+def clear_note(board, role):
+    if not role:
+        return
+    try:
+        board.note_path(role).unlink()
+    except FileNotFoundError:
+        pass
 
 
 def describe_holder(board, role, registration, token=True):
@@ -934,6 +996,7 @@ SHARED_LIMITS = ("never push, never write the board's files except through bbrel
 RELEASED_FINGERPRINTS = {
     "bbrelay-archiver/SKILL.md": (
         "011e054cfe01d7cb99d27d44a5ae6bbce635ab01f5a793d131a5c36d64091878",
+        "66bc1cc8d232ce8f629514269bd459a75bb04e301663cce18dc26d45160406ab",
         "b2dcdb298ee811ee465e6c6346755056295c9c58f953829555c54bc648a13e27",
         "d846a35536c99fbf3ead0976a11024e8c263d4f6238c44b88551a03cdff60d50",
     ),
@@ -943,6 +1006,7 @@ RELEASED_FINGERPRINTS = {
     "bbrelay-coordinator/SKILL.md": (
         "1e42a48472856f82e41a31d421230f0939ef1f124e31567890c89595699bca2a",
         "7899471f34ef80c4199918295959944c532116b0077c2964c929e672841301c9",
+        "9b56739bc4632e78f3b0fe0aae8ae4f3b42111638fa2298f16fe1e3923b051f1",
     ),
     "bbrelay-coordinator/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
@@ -956,11 +1020,13 @@ RELEASED_FINGERPRINTS = {
     "bbrelay-planner/SKILL.md": (
         "5d14068141e87995778d0a412d6b0294bc6eb6ffc8771509eba329b0a5e8c1f9",
         "ef2de69071a60fb9dd0e6e22fc480501ec02e49be6fab95bf5f8f4668f12916c",
+        "fbc5f9d1dbd49b2ab572ecfa0759994b2ba8d87b50e4199470fa1323526100a7",
     ),
     "bbrelay-planner/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-runner/SKILL.md": (
+        "4075ddf45fdbc9981e24bc915e513947c6eb816dd26edd055107ab6b86cb1b57",
         "aef4372e8f450a9879ebecb0de4eb71d6a533fac23a170ed1f128061dccaf07c",
         "b9460d40fa36342b03c4260cc70bc72304d463ae0c69b814fc001027b1680c47",
         "ca7cb2b87e2762005a7d34b6911ed07480076e6e4b46f89334ec8e8718ee17b5",
@@ -970,6 +1036,7 @@ RELEASED_FINGERPRINTS = {
     ),
     "bbrelay-verifier/SKILL.md": (
         "7dc8ee82bf22e6b24bdb1944d531da24d607c45196e38afd200495da322f10ee",
+        "9fb9f1e67cf6996e470e55eaf66ecb61584a6f408950a00e7bc3993b99a30944",
         "aa8cba89bb7fb17e156d736f652c14dc9ea15323b76692c6f4c929f52f9250ab",
         "ebcf304cd73bf04aa613b6b872ab84ae205c0361ef4f8e41834fcac878320371",
     ),
@@ -1146,11 +1213,18 @@ def role_card(role, harness, token, unit=None, assignment=None):
         lines.append("- Assign: `bbrelay assign <role> --file <brief> --as %s`, adding "
                      "`--deadline <duration>` when the report is due by a time. Revoke: "
                      "`bbrelay revoke --as %s`." % (session_value, session_value))
+        lines.append("- Stale: pass `--stale <duration>` to `bbrelay wait` to wake with exit "
+                     "code 5 if the assigned worker goes silent; exit code 5 also fires if "
+                     "the assigned worker's registration disappears. Check `bbrelay status`, "
+                     "ask the operator, or revoke with `bbrelay revoke` (never auto-revoke).")
         lines.append("- After `bbrelay assign`, start `bbrelay wait` immediately in the same "
                      "turn to wait for the report. %s" % waiting)
     else:
         lines.append("- Turn: act on the delivered assignment immediately; do not end your "
                      "turn to announce that you are starting work.")
+        lines.append("- Heartbeat: during long tasks, run `bbrelay heartbeat --as %s "
+                     "[--note <text>]` periodically (for example between major phases or "
+                     "before long builds or tests)." % session_value)
         lines.append("- Report: `bbrelay report <outcome> --file <report> --as %s "
                      "--assignment %s`, with the report outside the unit's repositories, or "
                      "`--file -` and the text on standard input."
@@ -1180,7 +1254,8 @@ def confirm(name, what):
 
 
 def remove_registration(board, role):
-    for path in (board.registration_path(role), board.heartbeat_path(role)):
+    for path in (board.registration_path(role), board.heartbeat_path(role),
+                 board.note_path(role)):
         try:
             path.unlink()
         except FileNotFoundError:
@@ -1453,12 +1528,25 @@ def command_join(arguments):
     finally:
         temporary.unlink()
     touch_heartbeat(board, role)
+    clear_note(board, role)
     print("Registered as %s (harness %s)." % (role, harness))
     print("Session token: %s" % token)
     print("Pass --as %s:%s to every session command. The token is shown only once." % (role, token))
     print()
     print("Wait for your turn. %s" % wait_instruction(harness, role, token))
     print(WAIT_RESULTS)
+    return EXIT_OK
+
+
+def command_heartbeat(arguments):
+    board = find_board()
+    note = validate_note(arguments.note) if arguments.note is not None else None
+    role, _ = session(board, arguments.session)
+    if note is not None:
+        write_note(board, role, note)
+        print("Heartbeat recorded for %s: %s." % (role, note))
+    else:
+        print("Heartbeat recorded for %s." % role)
     return EXIT_OK
 
 
@@ -1508,9 +1596,11 @@ def command_status(arguments):
         if registration is None:
             print("  %-12s free" % role)
             continue
-        print("  %-12s %-16s token %s...  heartbeat %s ago" % (
+        note = read_note(board, role)
+        suffix = "  note: %s" % note if note else ""
+        print("  %-12s %-16s token %s...  heartbeat %s ago%s" % (
             role, registration.get("harness", "?"), registration.get("token_prefix", "?"),
-            describe_age(heartbeat_age(board, role))))
+            describe_age(heartbeat_age(board, role)), suffix))
     current = state.current
     if current is None:
         print("Current unit: none")
@@ -1561,14 +1651,14 @@ def read_text(path, what):
         raise Refusal("cannot read the %s file %s: %s" % (what, path, error))
 
 
-def parse_duration(value):
-    match = DURATION.match(value)
+def parse_duration(value, option="--deadline"):
+    match = DURATION.match(value or "")
     if not value or not match:
-        raise Refusal("--deadline takes a duration such as 45m, 2h or 1h30m, not %r" % value)
+        raise Refusal("%s takes a duration such as 45m, 2h or 1h30m, not %r" % (option, value))
     days, hours, minutes, seconds = (int(item or 0) for item in match.groups())
     total = ((days * 24 + hours) * 60 + minutes) * 60 + seconds
     if total <= 0:
-        raise Refusal("--deadline must be longer than zero")
+        raise Refusal("%s must be longer than zero" % option)
     return total
 
 
@@ -1771,6 +1861,7 @@ def command_report(arguments):
                             commits=encode_commits(commits) if commits else None)
     number = publish(board, fields, body,
                      check=lambda fresh: check_report(fresh, role, outcome, assignment.label))
+    clear_note(board, role)
     print("Reported %s on %s as message %06d. The turn is back with the coordinator."
           % (outcome, assignment.get("unit", "no unit"), number))
     if commits:
@@ -1796,6 +1887,7 @@ def command_revoke(arguments):
     number = publish(board, message_fields("revoke", "coordinator", to=opened.get("to"),
                                            unit=opened.get("unit"), assignment=opened.label),
                      note, check=check)
+    clear_note(board, opened.get("to"))
     print("Revoked the %s's assignment %s on %s as message %06d. You hold the turn; a later "
           "report for it is refused." % (opened.get("to"), opened.label,
                                          opened.get("unit", "no unit"), number))
@@ -1821,12 +1913,21 @@ def operator_unit_event(arguments, kind):
           % (name, unit_stage(state, unit), unit.failures, unit.round_limit))
     confirm(name, "`bbrelay unit %s`" % kind)
 
+    abandoned_worker = [None]
+
     def check(fresh):
         again = fresh.unit_by_name.get(name)
         if again is None or again.status != "open" or (kind == "resume" and not again.escalated):
             raise Refusal("unit %s changed meanwhile; nothing was written" % name)
+        if kind == "abandon":
+            if fresh.open is not None and fresh.open.get("unit") == name:
+                abandoned_worker[0] = fresh.open.get("to")
+            else:
+                abandoned_worker[0] = None
 
     publish(board, message_fields(kind, OPERATOR, unit=name), check=check)
+    if kind == "abandon" and abandoned_worker[0]:
+        clear_note(board, abandoned_worker[0])
     if kind == "resume":
         print("Resumed %s: up to %d failed verifications now." % (name, unit.round_limit
                                                                   + ROUNDS_PER_GRANT))
@@ -2019,6 +2120,7 @@ class Watcher:
     IN_CLOSE_WRITE = 0x00000008
     IN_MOVED_TO = 0x00000080
     IN_CREATE = 0x00000100
+    IN_DELETE = 0x00000200
 
     def __init__(self, *directories):
         self.descriptor = None
@@ -2034,7 +2136,7 @@ class Watcher:
         descriptor = initialize()
         if descriptor < 0:
             return
-        mask = self.IN_CLOSE_WRITE | self.IN_MOVED_TO | self.IN_CREATE
+        mask = self.IN_CLOSE_WRITE | self.IN_MOVED_TO | self.IN_CREATE | self.IN_DELETE
         for directory in directories:
             if add_watch(descriptor, os.fsencode(str(directory)), mask) < 0:
                 os.close(descriptor)
@@ -2067,23 +2169,31 @@ class Watcher:
             self.descriptor = None
 
 
-def turn_for(state, role, moment):
+def turn_for(state, role, moment, board=None, stale=None):
     """What `wait` returns for `role` on this state, or None to keep waiting."""
     if role == "coordinator":
         if state.open is None:
-            return ("turn", state.turn_message)
+            return ("turn", state.turn_message, None)
         deadline = state.deadline()
         if deadline is not None and moment >= deadline:
-            return ("deadline", state.open)
+            return ("deadline", state.open, None)
+        if board is not None:
+            worker = state.open.get("to")
+            if read_registration(board, worker) is None:
+                return ("unregistered", state.open, None)
+            if stale is not None:
+                age = heartbeat_age(board, worker, moment=moment)
+                if age is None or age >= stale:
+                    return ("stale", state.open, (age, stale, read_note(board, worker)))
         return None
     if state.open is not None and state.open.get("to") == role:
-        return ("turn", state.open)
+        return ("turn", state.open, None)
     return None
 
 
 def print_turn(result, card):
     """Print a delivery of `wait`, which always ends with the role card (design D8)."""
-    kind, message = result
+    kind, message, detail = result
     if kind == "deadline":
         print("Deadline expired: the %s's assignment on %s (message %s) was due at %s. "
               "`wait` exits with 4 at once until a report or `bbrelay revoke` closes it. "
@@ -2092,6 +2202,24 @@ def print_turn(result, card):
               % (message.get("to"), message.get("unit", "no unit"), message.label,
                  message.get("deadline")))
         code = EXIT_DEADLINE
+    elif kind == "unregistered":
+        print("Worker unregistered: the %s's assignment on %s (message %s) is still open, "
+              "but the %s role is no longer registered. Check `bbrelay status`, ask the "
+              "operator, or close the assignment with `bbrelay revoke`."
+              % (message.get("to"), message.get("unit", "no unit"), message.label,
+                 message.get("to")))
+        code = EXIT_STALE
+    elif kind == "stale":
+        age, threshold, note = detail
+        age_text = ("no heartbeat recorded" if age is None
+                    else "last heartbeat %s ago" % describe_age(age))
+        note_text = " Last note: %s." % note if note else ""
+        print("Worker stale: the %s's assignment on %s (message %s) has %s "
+              "(threshold %s).%s Check `bbrelay status`, ask the operator, or close the "
+              "assignment with `bbrelay revoke`."
+              % (message.get("to"), message.get("unit", "no unit"), message.label,
+                 age_text, describe_age(threshold), note_text))
+        code = EXIT_STALE
     elif message is None:
         print("Your turn. The board has no report or revocation for you yet.")
         code = EXIT_OK
@@ -2110,6 +2238,12 @@ def command_wait(arguments):
     board = find_board()
     role, registration = session(board, arguments.session)
     token = parse_session(arguments.session)[1]
+    if arguments.stale is not None:
+        if role != "coordinator":
+            raise Refusal("--stale is only for the coordinator; this session is the %s" % role)
+        stale = parse_duration(arguments.stale, "--stale")
+    else:
+        stale = None
     timeout = arguments.timeout
     if timeout is None:
         timeout = harness_timeout(registration.get("harness"))
@@ -2118,7 +2252,7 @@ def command_wait(arguments):
     start = now()
     end = start + timeout
     next_beat = start + HEARTBEAT_INTERVAL
-    watcher = Watcher(board.log)
+    watcher = Watcher(board.log, board.roles)
     try:
         while True:
             if not registration_matches(board, role, token):
@@ -2126,7 +2260,7 @@ def command_wait(arguments):
                               "taken by another session" % role)
             moment = now()
             state = derive(board)
-            result = turn_for(state, role, moment)
+            result = turn_for(state, role, moment, board=board, stale=stale)
             if result is not None:
                 unit = result[1].get("unit") if result[1] is not None else None
                 if role == "coordinator" or not unit:
@@ -2147,6 +2281,10 @@ def command_wait(arguments):
                 deadline = state.deadline()
                 if deadline is not None:
                     wake = min(wake, deadline)
+                if stale is not None and state.open is not None:
+                    worker_mtime = heartbeat_mtime(board, state.open.get("to"))
+                    if worker_mtime is not None:
+                        wake = min(wake, worker_mtime + stale)
             watcher.wait(min(wake - moment, SCAN_INTERVAL))
     finally:
         watcher.close()
@@ -2238,6 +2376,13 @@ def build_parser():
     sub.add_argument("--as", dest="session", metavar="ROLE:TOKEN", required=True,
                      help="the role and the token that join printed")
 
+    sub = add("heartbeat", command_heartbeat,
+              "refresh this session's heartbeat and optionally record a short status note")
+    sub.add_argument("--as", dest="session", metavar="ROLE:TOKEN", required=True,
+                     help="the role and the token that join printed")
+    sub.add_argument("--note", metavar="TEXT",
+                     help="optional single-line status note (at most 200 characters)")
+
     sub = add("release", command_release,
               "operator only: free a role at an interactive terminal")
     sub.add_argument("role", help="one of: " + ", ".join(ROLES))
@@ -2251,6 +2396,9 @@ def build_parser():
     sub.add_argument("--timeout", type=float, metavar="SECONDS",
                      help="give up after SECONDS with exit code 3 (default: the harness "
                           "profile's value)")
+    sub.add_argument("--stale", metavar="DURATION",
+                     help="coordinator only: exit with code 5 if the assigned worker's "
+                          "heartbeat is missing or at least DURATION old")
 
     def add_session(sub):
         sub.add_argument("--as", dest="session", metavar="ROLE:TOKEN", required=True,

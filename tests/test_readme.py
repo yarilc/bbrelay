@@ -59,9 +59,9 @@ class ReadmeTest(BoardTestCase):
             for option in OPTION.findall(line):
                 self.assertIn(option, self.help_text(target),
                               "option %s of %r is not in its help" % (option, line))
-        self.assertGreaterEqual(commands, {"init", "join", "leave", "release", "status", "wait",
-                                           "unit", "assign", "report", "revoke", "log",
-                                           "skills"})
+        self.assertGreaterEqual(commands, {"init", "join", "leave", "heartbeat", "release",
+                                           "status", "wait", "unit", "assign", "report",
+                                           "revoke", "log", "skills"})
 
     def test_every_command_in_the_help_is_documented(self):
         listed = re.findall(r"(?m)^    ([a-z]+)\s{2,}\S", self.help_text())
@@ -139,7 +139,7 @@ class ReadmeTest(BoardTestCase):
         documented = [int(code) for code in EXIT_ROW.findall(self.readme)]
         listed = [int(code) for code in re.findall(r"(?m)^  ([0-9]+) +\S", self.help_text())]
         self.assertEqual(sorted(documented), sorted(listed))
-        self.assertEqual(sorted(listed), [0, 1, 2, 3, 4, 130])
+        self.assertEqual(sorted(listed), [0, 1, 2, 3, 4, 5, 130])
 
     def section(self, heading):
         start = self.readme.index("\n%s\n" % heading)

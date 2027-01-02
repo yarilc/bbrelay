@@ -3,6 +3,46 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## add-working-heartbeat-and-stale-detection
+
+### Integration (2027-01-02)
+
+Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
+Rocky Linux 9 image `459155a169a0` with `--network=none --pull=never
+--read-only`, the checkout bind-mounted read-only at its own path and a
+private `/work` tmpfs. Host test temporary directories were private 0700
+directories under `/tmp`, outside the workspace tree (design D9), and were
+removed afterwards; no `__pycache__` was left.
+
+| Check | Result |
+| --- | --- |
+| 1.1 Red: `tests.test_roles`, `tests.test_status` against unchanged `bin/bbrelay` | Failed as expected: `Ran 30 tests`, `FAILED (failures=6)` (only the 6 new heartbeat/status-note tests failed); unrelated tests passed. |
+| 1.2 Green: `tests.test_roles`, `tests.test_status` after D1 and D2 in `bin/bbrelay` | Pass: `Ran 30 tests`, `OK`, 0 failures, 0 errors. |
+| 1.3 `tests.test_readme` after `README.md` (`roles/<role>.note`, `bbrelay heartbeat`, `bbrelay status`) and `tests/test_readme.py` updates | Pass: `Ran 9 tests`, `OK`. |
+| 2.1 Red: `tests.test_cli`, `tests.test_wait`, `tests.test_readme` against group 1 code | Failed as expected: `Ran 45 tests`, `FAILED (failures=9, errors=2)` (only the new exit-code-5 / `--stale` / liveness tests failed); unrelated tests passed. |
+| 2.2 Green: `tests.test_cli`, `tests.test_wait` after D3 (`EXIT_STALE = 5`, `--stale`, `Watcher.IN_DELETE`, `turn_for`, `print_turn`, `command_wait`) | Pass: `Ran 36 tests`, `OK`, 0 failures, 0 errors. |
+| 2.3 `tests.test_readme` after `README.md` (`bbrelay wait --stale`, exit code `5`) | Pass: `Ran 9 tests`, `OK`. |
+| 3.1 Red: `tests.test_skills`, `tests.test_wait` against group 2 code | Failed as expected: `Ran 52 tests`, `FAILED (failures=27)` (only new/updated heartbeat and code-5 skill/card assertions failed); unrelated tests passed. |
+| 3.2 Green: `tests.test_skills`, `tests.test_wait`, `wc -l`, `git diff --name-only main -- share/` after D4 (`role_card()`) and D5 (five role skills) | Pass: `wc -l` 54 (planner), 57 (runner), 58 (verifier), 58 (archiver), 59 (coordinator), all `< 60`; `git diff main -- share/` touched only those five `SKILL.md` files; `tests.test_skills` + `tests.test_wait` + `tests.test_fingerprints` + `tests.test_skill_install` + `tests.test_readme` `Ran 100 tests`, `OK`. |
+| 3.3 `python3 -I -B tools/fingerprints.py` (twice), `ast.literal_eval` comparison against `main:bin/bbrelay`, `tests.test_fingerprints`, `tests.test_skill_install` | Pass: first run added 1 fingerprint each for the five edited `SKILL.md` paths and preserved every earlier pair; second run reported `bin/bbrelay is unchanged`; `tests.test_fingerprints` and `tests.test_skill_install` passed. |
+| 3.4 `README.md` (`bbrelay wait` role-card paragraph), `CHANGELOG.md` (`## [Unreleased]` `### Added` and `### Changed`), `tests.test_readme`, `tools/pack.py --check-tag "v$(cat VERSION)"`, `git diff main -- CHANGELOG.md` | Pass: `tests.test_readme` `Ran 9 tests`, `OK`; `pack.py --check-tag v0.3.0` exit 0; `CHANGELOG.md` diff touches only `## [Unreleased]`. |
+| 4.1 Host `TMPDIR="$(mktemp -d /tmp/bbrelay-tests.XXXXXX)" PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v` | Pass: `Ran 320 tests in 135.438s`, `OK`, 0 failures, 0 errors, 0 skipped; temporary `TMPDIR` removed; `find . -name __pycache__` empty. |
+| 4.2 Python 3.9.25 `compile()` of `bin/bbrelay`, `tools/fingerprints.py`, and all 7 edited test files in image `459155a169a0` | Pass: `COMPILE_OK` (exit 0). |
+| 4.2 Python 3.9.25 focused test modules and full `python3 -B -m unittest` in image `459155a169a0` with `TMPDIR=/work` | Pass: focused `Ran 108 tests in 42.211s`, `OK`; full `Ran 320 tests in 110.118s`, `OK (skipped=31)` (30 `git` absent, 1 root unreadable-file test). |
+| 4.3 `tools/pack.py --check-tag "v$(cat VERSION)"` and double deterministic `tools/pack.py --output` dry run, `sha256sum -c`, `cmp`, `privacy.py files` | Pass (exit 0): both archives and `SHA256SUMS` identical; `bbrelay-0.3.0.tar` SHA-256 `8671f47bcc02d06a2ef7e3a6b829e0f609ad34d9a066eee858c9e17a88dd96af`; `privacy.py files` exit 0; both temporary directories removed. |
+| 4.4 Static checks (`git diff --check main`, CI CRLF scan, `VERSION` / `bbrelay-leave` / `agents/openai.yaml` unchanged, `BOARD_FORMAT = 1`, Markdown link/anchor/table check) | Pass (exit 0): 0 diff whitespace errors, 0 CRLF files, `VERSION` (`0.3.0`), `bbrelay-leave`, and all `agents/openai.yaml` unchanged, `BOARD_FORMAT = 1` at line 28, Markdown check `MARKDOWN_OK` before and after this record was written. |
+| 4.5 `openspec validate add-working-heartbeat-and-stale-detection --strict` and `openspec validate --all --strict` | Pass (exit 0): `Change 'add-working-heartbeat-and-stale-detection' is valid`; `Totals: 5 passed, 0 failed (5 items)`, 0 errors, 0 warnings. |
+| 4.7 `python3 -I -B .github/scripts/privacy.py staged` and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Pass (exit 0): `privacy.py staged` passed before each commit; `privacy.py check --ref HEAD` passed on the implementation commit (`11108e2`). The final `privacy.py check --ref HEAD` result after this record commit is included in the runner's report. |
+
+No check was unavailable. The hosted CI, which runs the suite on Python 3.9 and
+3.12 after a push, is not run here; nothing is pushed until the maintainer asks.
+
+Not changed: `VERSION` stays `0.3.0`, `BOARD_FORMAT` stays `1`, no background
+heartbeat daemon was added, `bbrelay-leave/SKILL.md` and every
+`agents/openai.yaml` stay unchanged, and the workspace's own `.bbrelay/` and
+installed skill copies were not touched. No release follows: the
+`## [Unreleased]` notes ship with the next release.
+
 ## harden-worker-wait-loop
 
 ### Integration (2027-01-02)

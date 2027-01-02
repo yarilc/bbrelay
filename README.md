@@ -203,6 +203,7 @@ role: `join` and `release` know only the five roles.
   board.json           format version and CLI version; created once
   roles/<role>.json    registration, one per role
   roles/<role>.alive   heartbeat; only the registered session touches it
+  roles/<role>.note    optional single-line status note from `heartbeat`
   units/<NNNN>.json    unit definitions, in queue order
   log/<NNNNNN>.md      immutable messages; the number is the only key
   tmp/                 staging for link()
@@ -285,6 +286,17 @@ Removes the session's own registration and records the event in the log. A
 `bbrelay wait` of the session then exits with code 2. The `bbrelay-leave`
 skill runs this command for a session: see "Leaving a role".
 
+### `bbrelay heartbeat --as <role>:<token> [--note <text>]`
+
+Refreshes the session's heartbeat (`.bbrelay/roles/<role>.alive`) during
+long tasks without a background daemon. When `--note <text>` is given, it
+validates a non-empty single-line note of at most 200 characters without
+control characters and writes it atomically to
+`.bbrelay/roles/<role>.note`. Omitting `--note` refreshes the heartbeat
+while keeping any existing note. Notes are cleared automatically on `join`,
+accepted `report`, `revoke`, `leave`, `release`, and `unit abandon` when
+closing an open assignment.
+
 ### `bbrelay release <role>`
 
 For the operator: frees a role whose session is gone. It needs an
@@ -293,24 +305,27 @@ cannot run it by mistake. It records the event in the log.
 
 ### `bbrelay status`
 
-Shows each registration with its harness and heartbeat age, the turn holder,
-the current unit with its stage and the rounds it used, any open deadline,
-the queued units, and every log entry that bbrelay did not write or that
-was written out of turn.
+Shows each registration with its harness, heartbeat age and active status
+note (when present), the turn holder, the current unit with its stage and
+the rounds it used, any open deadline, the queued units, and every log
+entry that bbrelay did not write or that was written out of turn.
 
-### `bbrelay wait --as <role>:<token> [--timeout <seconds>]`
+### `bbrelay wait --as <role>:<token> [--timeout <seconds>] [--stale <duration>]`
 
 Blocks until the session has the turn. A worker gets its open assignment,
 at once if one is already open. The coordinator returns as soon as it holds
-the turn, with the report or revocation that gave it back, or when an open
-assignment's deadline expires.
+the turn, with the report or revocation that gave it back, when an open
+assignment's deadline expires (exit code 4), or when the assigned worker's
+registration disappears or (with `--stale <duration>`, coordinator only)
+its heartbeat is missing or reaches `<duration>` (exit code 5).
 
 What `wait` returns depends only on the board, so running it again is
-always safe. It wakes the model only when there is something to do:
+always safe. It never revokes an assignment automatically. It wakes the
+model only when there is something to do:
 
-- On Linux it watches `.bbrelay/log/` with inotify, so a message from
-  another process or container on the same kernel wakes it within a
-  second.
+- On Linux it watches `.bbrelay/log/` and `.bbrelay/roles/` with inotify,
+  so a message or registration removal from another process or container on
+  the same kernel wakes it within a second.
 - It also scans the log every 2 seconds, for writers that inotify does not
   see, such as a process on another host of a shared folder. Without
   inotify it only scans.
@@ -322,12 +337,14 @@ always safe. It wakes the model only when there is something to do:
   refuses with exit code 2.
 
 Every delivery ends with the session's role card: its role, its outcomes,
-its OpenSpec skills, its contract and limits, and the exact `report` and
-`wait` commands with its `--as` value. A worker's card also instructs
-acting immediately without ending its turn to announce work, and starting
+its OpenSpec skills, its contract and limits, and the exact `report`,
+`heartbeat` and `wait` commands with its `--as` value. A worker's card also
+instructs acting immediately without ending its turn to announce work,
+running `bbrelay heartbeat` periodically during long tasks, and starting
 `bbrelay wait` immediately in the same turn after `bbrelay report`; its
 `report` command carries the assignment's number. The coordinator's card
-has the `assign` and `revoke` commands instead of `report` and instructs
+has the `assign` and `revoke` commands instead of `report`, documents
+`--stale <duration>` and exit code 5 (never auto-revoking), and instructs
 starting `bbrelay wait` immediately in the same turn after
 `bbrelay assign`. A session whose context was compacted finds its contract
 again at its next turn.
@@ -593,6 +610,7 @@ starts a new board.
 | 2 | The command was refused. The message says why. |
 | 3 | `wait` reached its timeout. Run the same command again. |
 | 4 | `wait`: an open assignment's deadline expired (coordinator only). |
+| 5 | `wait`: the assigned worker is unregistered or stale (coordinator only). |
 | 130 | Interrupted with Ctrl-C, without a traceback. |
 
 ## Development

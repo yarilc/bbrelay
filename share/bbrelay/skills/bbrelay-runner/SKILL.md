@@ -28,6 +28,8 @@ on this workspace through the `bbrelay` CLI, one per role.
   `bbrelay report <outcome> --file <report> --as runner:<token> --assignment <number>`.
   Every delivery ends with your role card, which gives both commands in
   full.
+- During long tasks (between major phases or before long builds/tests), run
+  `bbrelay heartbeat --as runner:<token> [--note <text>]` periodically.
 - After `bbrelay report`, start `bbrelay wait` immediately in the same
   turn, following your harness's wait instruction.
 - Write the report outside the unit's repositories, or pass `--file -`

@@ -1,5 +1,6 @@
 """Task 3.1: the blocking `wait`."""
 
+import os
 import subprocess
 import sys
 import time
@@ -199,11 +200,15 @@ class RoleCardTest(BoardTestCase):
         if role == "coordinator":
             self.assertIn("`bbrelay assign <role> --file <brief> --as coordinator:%s`" % token,
                           card)
+            self.assertIn("- Stale: pass `--stale <duration>` to `bbrelay wait` to wake with "
+                          "exit code 5", card)
             self.assertIn("- After `bbrelay assign`, start `bbrelay wait` immediately in the "
                           "same turn to wait for the report.", card)
         else:
             self.assertIn("- Turn: act on the delivered assignment immediately; do not end your "
                           "turn to announce that you are starting work.", card)
+            self.assertIn("- Heartbeat: during long tasks, run `bbrelay heartbeat --as %s:%s "
+                          "[--note <text>]` periodically" % (role, token), card)
             self.assertIn("`bbrelay report <outcome> --file <report> --as %s:%s "
                           "--assignment %s`" % (role, token, label), card)
             self.assertIn("- After `bbrelay report`, start `bbrelay wait` immediately in the "
@@ -271,6 +276,156 @@ class RoleCardTest(BoardTestCase):
         self.assertIn("NEVER end your turn while `bbrelay wait` is still running", result.stdout)
         self.assertIn("- " + bbrelay.WAIT_RESULTS, result.stdout)
         self.assertIn("--assignment %06d" % assignment, result.stdout)
+
+    def test_unregistered_and_stale_deliveries_end_with_the_card(self):
+        assignment = self.assign("runner", unit="add-foo")
+        old = time.time() - 60
+        os.utime(str(self.board.heartbeat_path("runner")), (old, old))
+        stale_out = self.run_cli("wait", "--as", "coordinator:" + self.tokens["coordinator"],
+                                 "--timeout", "5", "--stale", "30s")
+        self.assertExit(stale_out, 5)
+        self.assertIn("Worker stale", stale_out.stdout)
+        self.assertIn("message %06d" % assignment, stale_out.stdout)
+        self.assertCard(stale_out.stdout, "coordinator")
+        bbrelay.remove_registration(self.board, "runner")
+        unreg_out = self.wait("coordinator", code=5)
+        self.assertIn("Worker unregistered", unreg_out)
+        self.assertCard(unreg_out, "coordinator")
+
+
+class LivenessWaitTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+        self.add_unit("add-foo", 1, planned=True)
+        self.coordinator = self.join("coordinator")
+        self.runner = self.join("runner", harness="codex")
+
+    def start_wait(self, role, token, *extra, **environment):
+        return subprocess.Popen(
+            [sys.executable, "-I", str(BIN), "wait", "--as", "%s:%s" % (role, token)]
+            + list(extra),
+            cwd=str(self.root), env=clean_environment(**environment),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    @unittest.skipUnless(LINUX, "inotify exists only on Linux")
+    def test_assigned_worker_leave_wakes_coordinator_with_inotify(self):
+        assignment = self.assign("runner")
+        waiter = self.start_wait("coordinator", self.coordinator, "--timeout", "60")
+        time.sleep(1.0)
+        self.assertIsNone(waiter.poll())
+        left = time.time()
+        self.assertExit(self.run_cli("leave", "--as", "runner:" + self.runner), 0)
+        stdout, stderr = waiter.communicate(timeout=30)
+        elapsed = time.time() - left
+        self.assertEqual(waiter.returncode, 5, stdout + stderr)
+        self.assertLess(elapsed, 1.0)
+        self.assertIn("Worker unregistered", stdout)
+        self.assertIn("runner", stdout)
+        self.assertIn("add-foo", stdout)
+        self.assertIn("%06d" % assignment, stdout)
+        self.assertIn("`bbrelay status`", stdout)
+        self.assertIn("`bbrelay revoke`", stdout)
+        self.assertIn("Role card: coordinator", stdout)
+        self.assertEqual(bbrelay.derive(self.board).holder, "runner")
+
+    def test_assigned_worker_leave_wakes_coordinator_without_inotify(self):
+        self.assign("runner")
+        waiter = self.start_wait("coordinator", self.coordinator, "--timeout", "60",
+                                 BBRELAY_NO_INOTIFY="1")
+        time.sleep(1.0)
+        self.assertIsNone(waiter.poll())
+        left = time.time()
+        self.assertExit(self.run_cli("leave", "--as", "runner:" + self.runner), 0)
+        stdout, stderr = waiter.communicate(timeout=30)
+        elapsed = time.time() - left
+        self.assertEqual(waiter.returncode, 5, stdout + stderr)
+        self.assertLess(elapsed, 5.0)
+        self.assertIn("Worker unregistered", stdout)
+        self.assertEqual(bbrelay.derive(self.board).holder, "runner")
+
+    def test_absent_registration_exits_5_at_once_and_is_stateless(self):
+        self.assign("runner")
+        bbrelay.remove_registration(self.board, "runner")
+        for _ in range(2):
+            started = time.time()
+            result = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                                  "--timeout", "30")
+            self.assertExit(result, 5)
+            self.assertLess(time.time() - started, 5)
+            self.assertIn("Worker unregistered", result.stdout)
+            self.assertIn("Role card: coordinator", result.stdout)
+        self.assertEqual(bbrelay.derive(self.board).holder, "runner")
+
+    def test_stale_with_and_without_note_and_stateless_repeat(self):
+        assignment = self.assign("runner")
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + self.runner,
+                                     "--note", "running rocky9 check"), 0)
+        old = time.time() - 10
+        os.utime(str(self.board.heartbeat_path("runner")), (old, old))
+        for _ in range(2):
+            result = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                                  "--timeout", "30", "--stale", "5s")
+            self.assertExit(result, 5)
+            self.assertIn("Worker stale", result.stdout)
+            self.assertIn("runner", result.stdout)
+            self.assertIn("add-foo", result.stdout)
+            self.assertIn("%06d" % assignment, result.stdout)
+            self.assertIn("Last note: running rocky9 check.", result.stdout)
+            self.assertIn("`bbrelay status`", result.stdout)
+            self.assertIn("`bbrelay revoke`", result.stdout)
+            self.assertIn("Role card: coordinator", result.stdout)
+        self.assertEqual(bbrelay.derive(self.board).holder, "runner")
+        # Without a note, "Last note:" is omitted.
+        (self.board.roles / "runner.note").unlink()
+        no_note = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                               "--timeout", "30", "--stale", "5s")
+        self.assertExit(no_note, 5)
+        self.assertNotIn("Last note:", no_note.stdout)
+
+    def test_missing_alive_file_with_stale_exits_5_at_once(self):
+        self.assign("runner")
+        self.board.heartbeat_path("runner").unlink()
+        result = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                              "--timeout", "30", "--stale", "5m")
+        self.assertExit(result, 5)
+        self.assertIn("no heartbeat recorded", result.stdout)
+        self.assertIn("Role card: coordinator", result.stdout)
+
+    def test_heartbeat_resets_stale_timer_and_allows_report(self):
+        assignment = self.assign("runner")
+        waiter = self.start_wait("coordinator", self.coordinator, "--timeout", "30",
+                                 "--stale", "3s")
+        time.sleep(1.5)
+        self.assertIsNone(waiter.poll())
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + self.runner,
+                                     "--note", "still working"), 0)
+        time.sleep(1.5)
+        self.assertIsNone(waiter.poll())
+        self.report("runner", "done", assignment)
+        stdout, stderr = waiter.communicate(timeout=30)
+        self.assertEqual(waiter.returncode, 0, stdout + stderr)
+        self.assertIn("done report from the runner on add-foo", stdout)
+
+    def test_deadline_takes_precedence_over_stale_and_unregistered(self):
+        self.assign("runner", deadline=bbrelay.iso(time.time() - 1))
+        bbrelay.remove_registration(self.board, "runner")
+        result = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                              "--timeout", "30", "--stale", "1s")
+        self.assertExit(result, 4)
+        self.assertIn("Deadline expired", result.stdout)
+
+    def test_worker_stale_refused_and_invalid_stale_refused(self):
+        worker_res = self.run_cli("wait", "--as", "runner:" + self.runner, "--stale", "15m")
+        self.assertExit(worker_res, 2)
+        self.assertIn("--stale", worker_res.stderr)
+        self.assertIn("coordinator", worker_res.stderr)
+        for bad in ("soon", "0m", "-5m", ""):
+            with self.subTest(bad=bad):
+                res = self.run_cli("wait", "--as", "coordinator:" + self.coordinator,
+                                   "--stale=" + bad)
+                self.assertExit(res, 2)
+                self.assertIn("--stale", res.stderr)
 
 
 if __name__ == "__main__":

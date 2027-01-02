@@ -170,6 +170,7 @@ class SkillFilesTest(unittest.TestCase):
                               "command again, the same way, and do nothing else.", body)
                 self.assertIn("Act immediately: do not end your turn to announce that you are "
                               "starting work.", body)
+                self.assertIn("`bbrelay heartbeat --as %s:<token> [--note <text>]`" % role, body)
                 self.assertIn("`bbrelay report <outcome> --file <report> --as %s:<token> "
                               "--assignment <number>`" % role, body)
                 self.assertIn("After `bbrelay report`, start `bbrelay wait` immediately in the "
@@ -184,7 +185,8 @@ class SkillFilesTest(unittest.TestCase):
                      "following your harness's wait instruction.",
                      "verifier `fail`: assign the planner when the plan is wrong, or the runner "
                      "when the fix fits the plan", "bbrelay unit resume <name>",
-                     "bbrelay unit abandon <name>", "code 4", "bbrelay revoke",
+                     "bbrelay unit abandon <name>", "code 4", "code 5", "--stale <duration>",
+                     "bbrelay status", "never revoke automatically", "bbrelay revoke",
                      "ask the operator when only the operator can decide"):
             self.assertIn(text, body)
 
@@ -273,6 +275,8 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
                     card = bbrelay.role_card(role, harness, token, "add-foo", "000007")
                     self.assertIn("- Turn: act on the delivered assignment immediately; do not "
                                   "end your turn to announce that you are starting work.", card)
+                    self.assertIn("- Heartbeat: during long tasks, run `bbrelay heartbeat "
+                                  "--as %s:%s [--note <text>]` periodically" % (role, token), card)
                     self.assertIn("- After `bbrelay report`, start `bbrelay wait` immediately "
                                   "in the same turn for your next turn. %s"
                                   % bbrelay.wait_instruction(harness, role, token), card)
@@ -283,6 +287,8 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
         for harness in ("claude-code", "codex"):
             with self.subTest(harness=harness):
                 card = bbrelay.role_card("coordinator", harness, token, "add-foo")
+                self.assertIn("- Stale: pass `--stale <duration>` to `bbrelay wait` to wake "
+                              "with exit code 5", card)
                 self.assertIn("- After `bbrelay assign`, start `bbrelay wait` immediately in "
                               "the same turn to wait for the report. %s"
                               % bbrelay.wait_instruction(harness, "coordinator", token), card)
@@ -296,6 +302,11 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
                 card = bbrelay.role_card(role, "unknown", token, "add-foo", "000007")
                 self.assertIn("Run `bbrelay wait --timeout 3600 --as %s:%s`." % (role, token),
                               card)
+                if role == "coordinator":
+                    self.assertIn("- Stale: pass `--stale <duration>`", card)
+                else:
+                    self.assertIn("- Heartbeat: during long tasks, run `bbrelay heartbeat "
+                                  "--as %s:%s [--note <text>]`" % (role, token), card)
                 self.assertIn("- " + bbrelay.WAIT_RESULTS, card)
 
 
