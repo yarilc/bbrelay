@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 BIN = REPO / "bin" / "bbrelay"
 HARNESS_VARIABLES = (
     "AI_AGENT", "CLAUDECODE", "CODEX_THREAD_ID", "OPENCODE", "PI_CODING_AGENT",
-    "ANTIGRAVITY_AGENT", "ROVODEV_CLI",
+    "ANTIGRAVITY_AGENT", "ROVODEV_CLI", "VIBE_SESSION",
 )
 GIT = shutil.which("git")
 NEEDS_GIT = unittest.skipUnless(GIT, "git is not installed on this host")

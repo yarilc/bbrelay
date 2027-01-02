@@ -107,14 +107,17 @@ any of the supported harnesses, on one workspace. To set one up:
    `openspec-update-change` for the planner, `openspec-apply-change` for the
    runner, `openspec-verify-change` for the verifier, and
    `openspec-sync-specs` and `openspec-archive-change` for the archiver.
-   `join` checks them for every worker, whether or not the units have an
-   OpenSpec change.
+   For Mistral Vibe, each required OpenSpec skill counts in `.vibe/skills/`
+   or `.agents/skills/`. `join` checks them for every worker, whether or
+   not the units have an OpenSpec change.
 2. Run `bbrelay init` at the workspace root. It creates the board and
    installs the six bbrelay skills, the five role skills and `bbrelay-leave`
    (see `bbrelay init` below).
 3. Start one harness session for each role, in the workspace. Trust the
    workspace in each Pi session first: Pi reads the project's
-   `.agents/skills/` only in a trusted project.
+   `.agents/skills/` only in a trusted project. Trust the workspace in each
+   Mistral Vibe session first too: Mistral Vibe reads project skills only
+   in a trusted workspace (or a subfolder of one).
 4. Invoke the role skills in this order, one per session: the coordinator
    first, then the planner, the runner, the verifier and the archiver.
    `init` prints the same list.
@@ -127,6 +130,7 @@ any of the supported harnesses, on one workspace. To set one up:
    | Pi | `/skill:bbrelay-coordinator` | `/skill:bbrelay-planner` | `/skill:bbrelay-runner` | `/skill:bbrelay-verifier` | `/skill:bbrelay-archiver` |
    | Antigravity CLI | `/bbrelay-coordinator` | `/bbrelay-planner` | `/bbrelay-runner` | `/bbrelay-verifier` | `/bbrelay-archiver` |
    | Rovo Dev CLI | `use the bbrelay-coordinator skill` | `use the bbrelay-planner skill` | `use the bbrelay-runner skill` | `use the bbrelay-verifier skill` | `use the bbrelay-archiver skill` |
+   | Mistral Vibe | `/bbrelay-coordinator` | `/bbrelay-planner` | `/bbrelay-runner` | `/bbrelay-verifier` | `/bbrelay-archiver` |
 
    Rovo Dev has no skill commands: ask for the skill by name in the prompt.
 5. Each session runs `bbrelay join <role>` and then waits as `join` says.
@@ -175,6 +179,7 @@ session can then join the role.
 | Pi | `/skill:bbrelay-leave` |
 | Antigravity CLI | `/bbrelay-leave` |
 | Rovo Dev CLI | `use the bbrelay-leave skill` |
+| Mistral Vibe | `/bbrelay-leave` |
 
 A session that holds an open assignment leaves anyway and says that the
 assignment stays open: the next session of the role receives it from
@@ -234,11 +239,12 @@ as it is.
 `bbrelay-coordinator`, `bbrelay-planner`, `bbrelay-runner`,
 `bbrelay-verifier` and `bbrelay-archiver`, and `bbrelay-leave`, as regular
 files, never as links. Each skill is a folder with `SKILL.md` and
-`agents/openai.yaml`, written to three folders:
-- `.agents/skills/`, which Codex CLI, OpenCode, Pi, Antigravity CLI and
-  Rovo Dev read;
+`agents/openai.yaml`, written to four folders:
+- `.agents/skills/`, which Codex CLI, OpenCode, Pi, Antigravity CLI,
+  Rovo Dev and Mistral Vibe read;
 - `.claude/skills/` for Claude Code;
-- `.rovodev/skills/` for Rovo Dev.
+- `.rovodev/skills/` for Rovo Dev;
+- `.vibe/skills/` for Mistral Vibe.
 
 bbrelay finds its own copy of the skills in `share/bbrelay/skills/`, next to
 the folder of the resolved `bin/bbrelay`, so a checkout, an extracted
@@ -264,7 +270,7 @@ bbrelay never takes a role over by itself.
 `join` records the harness that runs the session. It reads `--harness` when
 given, then the `AI_AGENT` variable, then the harness's own variables. The
 supported ids are `claude-code`, `codex`, `opencode`, `pi`,
-`antigravity-cli` and `rovodev`.
+`antigravity-cli`, `rovodev` and `mistral-vibe`.
 
 `join` prints a session token once. Every session command takes
 `--as <role>:<token>`, so that one session cannot write as another by
@@ -277,8 +283,9 @@ the bbrelay version, so a release that does not change a skill leaves its
 copies unchanged: the `init` that
 starts the new board after the update writes none of them (see
 "Upgrades"). `join` also refuses a
-worker whose harness folder lacks the role's OpenSpec skills (see "Setting
-up a group").
+worker whose harness folder lacks the role's OpenSpec skills (for Mistral
+Vibe, either `.vibe/skills/` or `.agents/skills/`; see "Setting up a
+group").
 
 ### `bbrelay leave --as <role>:<token>`
 
@@ -331,8 +338,8 @@ model only when there is something to do:
   inotify it only scans.
 - While it blocks, it refreshes the session's heartbeat every 30 seconds.
 - `--timeout` defaults to the value for the session's harness: 3600 seconds,
-  or 260 for Rovo Dev. When it elapses, `wait` prints one line and exits
-  with code 3: run the same command again.
+  260 for Rovo Dev, or 290 for Mistral Vibe. When it elapses, `wait` prints
+  one line and exits with code 3: run the same command again.
 - When the session's registration is released while it waits, `wait`
   refuses with exit code 2.
 
@@ -433,7 +440,7 @@ back:
 
 ### `bbrelay skills status`
 
-Lists each bbrelay skill file in the three skill folders as:
+Lists each bbrelay skill file in the four skill folders as:
 - current, when it equals the CLI's text after normalization;
 - outdated, when it matches a file of an earlier release;
 - modified, when it matches no release, or is a link;
@@ -514,7 +521,7 @@ check, only the cycle.
 
 ## Harnesses
 
-bbrelay knows the six agent harnesses that the Hull sandboxes ship. `join`
+bbrelay knows the seven agent harnesses that the Hull sandboxes ship. `join`
 identifies the session's harness from `--harness`, then from the `AI_AGENT`
 variable, then from the harness's own variables, and refuses when none
 applies. It records the harness in the registration and prints the
@@ -528,10 +535,12 @@ harness's wait instruction.
 | Pi | `pi` | `AI_AGENT=pi`, `PI_CODING_AGENT` | `.agents/skills/` | `/skill:bbrelay-<role>` | Foreground without a limit | 3600 |
 | Antigravity CLI | `antigravity-cli` | `ANTIGRAVITY_AGENT` | `.agents/skills/` | `/bbrelay-<role>` | Background with an exit notification | 3600 |
 | Rovo Dev CLI | `rovodev` | `ROVODEV_CLI` | `.rovodev/skills/` | `use the bbrelay-<role> skill` | Foreground within a tool limit | 260 |
+| Mistral Vibe | `mistral-vibe` | `VIBE_SESSION` | `.vibe/skills/` | `/bbrelay-<role>` | Foreground within a tool limit | 290 |
 
 The skill folder is the project folder where the harness reads the bbrelay
-skills. Rovo Dev has no skill commands: ask for the skill by name in the
-prompt.
+skills. Mistral Vibe also reads `.agents/skills/`, where `join` also
+accepts its OpenSpec skills. Rovo Dev has no skill commands: ask for the
+skill by name in the prompt.
 
 ### Wait instructions
 
@@ -563,6 +572,11 @@ harness, with the role and the token in place of `<role>` and `<token>`:
 - **Rovo Dev CLI:** Run `bbrelay wait --timeout 260 --as <role>:<token>` in
   the foreground, with the bash tool's `timeout` set to 270. It returns
   before that limit.
+- **Mistral Vibe:** Run `bbrelay wait --timeout 290 --as <role>:<token>` in
+  the foreground, with the bash tool's `timeout_seconds` set to 300. It
+  returns before that limit. Do not use `tools.process.start` or background
+  processes for `bbrelay wait`: Mistral Vibe does not notify you when a
+  background process exits.
 
 Whatever the harness, exit code 3 means no turn yet: run the same command
 again, the same way. Exit code 0 means it is your turn.
@@ -577,6 +591,9 @@ again, the same way. Exit code 0 means it is your turn.
   idle worker wakes about twelve times an hour.
 - **Pi:** Trust the workspace in each Pi session: Pi reads the project's
   `.agents/skills/` only in a trusted project.
+- **Mistral Vibe:** Trust the workspace in each Mistral Vibe session:
+  Mistral Vibe reads project skills only in a trusted workspace (or a
+  subfolder of one).
 
 ## Upgrades
 

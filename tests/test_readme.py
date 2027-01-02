@@ -79,20 +79,26 @@ class ReadmeTest(BoardTestCase):
                               "bbrelay %s %s is not in the README" % (group, command))
 
     def test_leaving_a_role_is_documented(self):
-        text = " ".join(self.section("## Setting up a group").split())
-        for identifier in bbrelay.HARNESSES:
+        section = self.section("## Setting up a group")
+        text = " ".join(section.split())
+        leave_section = section.split("\n### Leaving a role\n", 1)[1]
+        for identifier, profile in bbrelay.HARNESSES.items():
             self.assertIn(bbrelay.skill_invocation(identifier, "bbrelay-leave"), text,
                           identifier)
+            self.assertRegex(leave_section, r"(?m)^\| %s \|" % re.escape(profile["name"]))
         for expected in ("`bbrelay leave --as <role>:<token>`",
                          "`bbrelay release <role>`",
                          "`bbrelay revoke`"):
             self.assertIn(expected, text)
 
     def test_group_setup_is_documented(self):
-        text = " ".join(self.section("## Setting up a group").split())
+        section = self.section("## Setting up a group")
+        setup_section = section.split("\n### Leaving a role\n", 1)[0]
+        text = " ".join(section.split())
         self.assertIn("bbrelay init", text)
         self.assertIn("Trust the workspace", text)
         for identifier, profile in bbrelay.HARNESSES.items():
+            self.assertRegex(setup_section, r"(?m)^   \| %s \|" % re.escape(profile["name"]))
             for role in bbrelay.ROLES:
                 invocation = bbrelay.skill_invocation(identifier, "bbrelay-" + role)
                 self.assertIn(invocation, text, (identifier, role))
@@ -176,6 +182,25 @@ class ReadmeTest(BoardTestCase):
         extra = " ".join(self.section("### Extra setup").split())
         self.assertIn("background_terminal_max_timeout", extra)
         self.assertIn("Trust the workspace in each Pi session", extra)
+        self.assertIn("Trust the workspace in each Mistral Vibe session", extra)
+
+    def test_init_section_names_every_skill_folder(self):
+        start = self.readme.index("\n### `bbrelay init`\n")
+        end = self.readme.find("\n### ", start + len("\n### `bbrelay init`\n"))
+        text = self.readme[start:end if end != -1 else len(self.readme)]
+        for folder in bbrelay.SKILL_FOLDERS:
+            self.assertIn("`%s/`" % folder, text, folder)
+
+    def test_join_and_wait_sections_match_harnesses(self):
+        join_start = self.readme.index("\n### `bbrelay join ")
+        join_end = self.readme.find("\n### ", join_start + 10)
+        join_text = self.readme[join_start:join_end]
+        for identifier in bbrelay.HARNESSES:
+            self.assertIn("`%s`" % identifier, join_text, identifier)
+        wait_start = self.readme.index("\n### `bbrelay wait ")
+        wait_end = self.readme.find("\n### ", wait_start + 10)
+        wait_text = " ".join(self.readme[wait_start:wait_end].split())
+        self.assertIn("290 for Mistral Vibe", wait_text)
 
 
 if __name__ == "__main__":

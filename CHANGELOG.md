@@ -8,6 +8,12 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Mistral Vibe harness support (`mistral-vibe`), identified by
+  `VIBE_SESSION`, reading bbrelay skills from `.vibe/skills/`, invoked as
+  `/<skill>`, waiting in the foreground with `--timeout 290` under the bash
+  tool's `timeout_seconds` set to 300 (never in a background process),
+  requiring the workspace to be trusted, and accepting its required
+  OpenSpec skills from `.vibe/skills/` or `.agents/skills/`.
 - `bbrelay heartbeat --as <role>:<token> [--note <text>]` refreshes
   `.bbrelay/roles/<role>.alive` during long tasks without a background
   daemon, and optionally writes a validated single-line status note (at
@@ -24,6 +30,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `bbrelay init`, `bbrelay skills status` and `bbrelay skills remove` cover
+  `.vibe/skills/` as a fourth skill folder (48 files in all). After
+  updating, run `bbrelay init` to add `.vibe/skills/`.
 - `bbrelay status` shows each registration's active status note alongside
   its heartbeat age when present; `EXIT_CODES_HELP` and `README.md` list
   exit code `5` and `bbrelay heartbeat`.

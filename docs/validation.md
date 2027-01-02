@@ -3,6 +3,57 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## add-mistral-vibe-harness
+
+### Spike source (2027-01-02)
+
+Profile values were measured in a real `hull-jasper` session running
+`mistral-vibe` 3.2.10 on 2027-01-02 (design D1 of `add-mistral-vibe-harness`):
+`VIBE_SESSION=1` injected by Vibe's bash tool (`AI_AGENT` unset; `VIBE_HOME`
+also set outside interactive sessions so not an identifier), project skills
+read from `.vibe/skills/` and `.agents/skills/` in a trusted workspace (with
+`openspec init` for `vibe` writing to `.vibe/skills/`), `/<skill>` invocation,
+foreground bash tool default timeout 120 s and hard maximum 300 s
+(`timeout_seconds: 300`, `SIGKILL` on timeout), and no wake/notification on
+`tools.process.start` background exit.
+
+### Integration (2027-01-02)
+
+Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
+Rocky Linux 9 image `459155a169a0` with `--network=none --pull=never
+--read-only`, the checkout bind-mounted read-only at its own path and a
+private `/work` tmpfs. Host test temporary directories were private 0700
+directories under `/tmp`, outside the workspace tree (design D8), and were
+removed afterwards; no `__pycache__` was left.
+
+| Check | Result |
+| --- | --- |
+| 1.1 Red: `tests.test_skill_install`, `tests.test_skill_paths` against unchanged `bin/bbrelay` | Failed as expected: `Ran 35 tests`, `FAILED (failures=16, errors=3)` (only the updated and new 4-folder / 48-file / `.vibe/skills` tests failed); unrelated tests passed. |
+| 1.2 Green: `tests.test_skill_install`, `tests.test_skill_paths`, `tests.test_fingerprints`, `tools/fingerprints.py`, `git diff main -- share/` after D3 (`SKILL_FOLDERS`) | Pass: `Ran 45 tests`, `OK`, 0 failures, 0 errors; `tools/fingerprints.py` reported `bin/bbrelay` unchanged; `share/` diff empty. |
+| 1.3 `tests.test_readme` and `tools/pack.py --check-tag "v$(cat VERSION)"` after fourth-folder README and `CHANGELOG.md` updates | Pass: `Ran 10 tests`, `OK`; `pack.py --check-tag v0.3.0` exit 0. |
+| 2.1 Red: `tests.test_harness`, `tests.test_roles`, `tests.test_cycle`, `tests.test_skills`, `tests.test_skill_install`, `tests.test_readme` against group 1 code | Failed as expected: `Ran 126 tests`, `FAILED (failures=13, errors=7)` (only the new and updated Mistral Vibe assertions failed); unrelated tests passed. |
+| 2.2 Green: `tests.test_harness`, `tests.test_roles`, `tests.test_cycle`, `tests.test_skills`, `tests.test_skill_install`, `bin/bbrelay join --help` after D2 (`HARNESSES["mistral-vibe"]`, `OWN_VARIABLE_ORDER`) | Pass: `Ran 115 tests`, `OK`, 0 failures, 0 errors; `join --help` lists `mistral-vibe`. |
+| 2.3 `tests.test_readme`, `tools/pack.py --check-tag "v$(cat VERSION)"`, `git diff main -- CHANGELOG.md` after harness README and `CHANGELOG.md` updates | Pass: `Ran 11 tests`, `OK`; `pack.py --check-tag v0.3.0` exit 0; `CHANGELOG.md` diff touches only `## [Unreleased]`. |
+| 3.1 Red: `tests.test_skill_install` against group 2 code | Failed as expected: `Ran 38 tests`, `FAILED (failures=3)` (only the shared-folder, split-folder, and neither-folder Mistral Vibe OpenSpec tests failed); the other 4 new tests passed. |
+| 3.2 Green: `tests.test_skill_install`, `tests.test_harness`, `tests.test_roles` after D4 (`OPENSPEC_EXTRA_FOLDERS`, `skill_problems()`) | Pass: `Ran 79 tests`, `OK`, 0 failures, 0 errors. |
+| 3.3 `tests.test_readme` and `tools/pack.py --check-tag "v$(cat VERSION)"` after OpenSpec-folder README and `CHANGELOG.md` updates | Pass: `Ran 11 tests`, `OK`; `pack.py --check-tag v0.3.0` exit 0. |
+| 4.1 Host `TMPDIR="$(mktemp -d /tmp/bbrelay-tests.XXXXXX)" PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v` | Pass: `Ran 336 tests in 139.392s`, `OK`, 0 failures, 0 errors, 0 skipped; temporary `TMPDIR` removed; `find . -name __pycache__` empty. |
+| 4.2 Python 3.9.25 `compile()` of `bin/bbrelay`, `tools/fingerprints.py`, and all 7 edited test files in image `459155a169a0` | Pass: `COMPILE OK 9` (exit 0). |
+| 4.2 Python 3.9.25 focused test modules and full `python3 -B -m unittest` in image `459155a169a0` with `TMPDIR=/work` | Pass: focused `Ran 133 tests in 29.797s`, `OK (skipped=2)`; full `Ran 336 tests in 111.591s`, `OK (skipped=31)` (30 `git` absent, 1 root unreadable-file test). |
+| 4.3 `tools/pack.py --check-tag "v$(cat VERSION)"` and double deterministic `tools/pack.py --output` dry run, `sha256sum -c`, `cmp`, `privacy.py files` | Pass (exit 0): both archives and `SHA256SUMS` identical; `bbrelay-0.3.0.tar` SHA-256 `a63f64470aa49d09a80a7acb54074f5321c4015d436e38befbe155360fe9a4ea`; `privacy.py files` exit 0; both temporary directories removed. |
+| 4.4 Static checks (`git diff --check main`, CI CRLF scan, `VERSION` and `share/` unchanged, `BOARD_FORMAT = 1`, `RELEASED_FINGERPRINTS` identical to `main`, Markdown link/anchor/table-width check) | Pass (exit 0): 0 diff whitespace errors, 0 CRLF files, `VERSION` (`0.3.0`) and `share/` unchanged, `BOARD_FORMAT = 1` at line 28, `RELEASED_FINGERPRINTS` identical (12 entries), Markdown check passed on `README.md`, `CHANGELOG.md`, and `docs/validation.md`. |
+| 4.5 `openspec validate add-mistral-vibe-harness --strict` and `openspec validate --all --strict` | Pass (exit 0): `Change 'add-mistral-vibe-harness' is valid`; `Totals: 5 passed, 0 failed (5 items)`, 0 errors, 0 warnings. |
+| 4.7 `python3 -I -B .github/scripts/privacy.py staged` and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Pass (exit 0): `privacy.py staged` passed before each commit; `privacy.py check --ref HEAD` passed on the implementation commit (`d5ee38a`). The final `privacy.py check --ref HEAD` result after this record commit is included in the runner's report. |
+
+No check was unavailable. The hosted CI, which runs the suite on Python 3.9 and
+3.12 after a push, is not run here; nothing is pushed until the maintainer asks.
+
+Not changed: `VERSION` stays `0.3.0`, `BOARD_FORMAT` stays `1`, every file in
+`share/bbrelay/skills/`, `RELEASED_FINGERPRINTS`, `OPENSPEC_SKILLS`,
+`WAIT_RESULTS`, and the six existing harness profiles stay unchanged, and the
+workspace's own `.bbrelay/` and installed skill copies were not touched. No
+release follows: the `## [Unreleased]` notes ship with the next release.
+
 ## add-working-heartbeat-and-stale-detection
 
 ### Integration (2027-01-02)

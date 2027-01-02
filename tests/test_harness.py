@@ -1,10 +1,11 @@
 """Task 4.1: harness identification and the wait instruction of each harness."""
 
+import re
 import unittest
 
 from .support import BoardTestCase, bbrelay, clean_environment
 
-IDS = ("claude-code", "codex", "opencode", "pi", "antigravity-cli", "rovodev")
+IDS = ("claude-code", "codex", "opencode", "pi", "antigravity-cli", "rovodev", "mistral-vibe")
 
 
 class HarnessIdentificationTest(BoardTestCase):
@@ -23,8 +24,13 @@ class HarnessIdentificationTest(BoardTestCase):
         bbrelay.remove_registration(self.board, role)
         return result
 
-    def test_profiles_cover_the_six_harnesses(self):
+    def test_profiles_cover_the_seven_harnesses(self):
         self.assertEqual(tuple(bbrelay.HARNESSES), IDS)
+        self.assertEqual(
+            bbrelay.OWN_VARIABLE_ORDER,
+            ("codex", "antigravity-cli", "rovodev", "mistral-vibe",
+             "claude-code", "opencode", "pi"),
+        )
 
     def test_identified_by_ai_agent(self):
         self.assertJoinedAs("runner", "claude-code", AI_AGENT="claude-code_2-1-352_agent")
@@ -35,6 +41,18 @@ class HarnessIdentificationTest(BoardTestCase):
         self.assertJoinedAs("verifier", "codex", CODEX_THREAD_ID="0199-thread", CODEX_CI="1")
         self.assertJoinedAs("verifier", "antigravity-cli", ANTIGRAVITY_AGENT="1")
         self.assertJoinedAs("verifier", "rovodev", ROVODEV_CLI="1")
+        self.assertJoinedAs("planner", "mistral-vibe", VIBE_SESSION="1")
+
+    def test_ai_agent_before_mistral_vibe_session_variable(self):
+        self.assertJoinedAs("runner", "claude-code",
+                            AI_AGENT="claude-code_2-1-352_agent", VIBE_SESSION="1")
+
+    def test_mistral_vibe_home_variable_alone_is_refused(self):
+        result = self.join_with("runner", VIBE_HOME="/tmp/vibe-home")
+        self.assertExit(result, 2)
+        for identifier in IDS:
+            self.assertIn(identifier, result.stderr)
+        self.assertEqual(list(self.board.roles.iterdir()), [])
 
     def test_own_variables_of_harnesses_that_also_set_ai_agent(self):
         self.assertJoinedAs("planner", "claude-code", CLAUDECODE="1")
@@ -116,6 +134,47 @@ class WaitInstructionTest(BoardTestCase):
         self.assertIn("in the foreground", text)
         self.assertIn("`timeout` set to 270", text)
 
+    def test_mistral_vibe_session_joins(self):
+        text, token = self.instruction("planner", "mistral-vibe")
+        self.assertIn("`bbrelay wait --timeout 290 --as planner:%s`" % token, text)
+        self.assertIn("in the foreground", text)
+        self.assertIn("`timeout_seconds` set to 300", text)
+        self.assertIn("It returns before that limit.", text)
+        self.assertIn("tools.process.start", text)
+        self.assertIn("does not notify you when a background process exits", text)
+
+    def test_mistral_vibe_profile_matches_design(self):
+        expected = {
+            "name": "Mistral Vibe",
+            "ai_agent": None,
+            "variables": ("VIBE_SESSION",),
+            "skills": ".vibe/skills/",
+            "invoke": "/{skill}",
+            "by_name": False,
+            "strategy": "Foreground within a tool limit",
+            "timeout": 290,
+            "wait": "Run `{command}` in the foreground, with the bash tool's `timeout_seconds` "
+                    "set to 300. It returns before that limit. Do not use `tools.process.start` "
+                    "or background processes for `bbrelay wait`: Mistral Vibe does not notify "
+                    "you when a background process exits.",
+            "setup": "Trust the workspace in each Mistral Vibe session: Mistral Vibe reads "
+                     "project skills only in a trusted workspace (or a subfolder of one).",
+        }
+        self.assertEqual(bbrelay.HARNESSES["mistral-vibe"], expected)
+
+    def test_join_wait_command_extracts_for_every_harness(self):
+        for identifier in IDS:
+            with self.subTest(harness=identifier):
+                result = self.run_cli("join", "runner", "--harness", identifier)
+                self.assertExit(result, 0)
+                token = next(line.split(": ", 1)[1] for line in result.stdout.splitlines()
+                             if line.startswith("Session token: "))
+                match = re.search(r"`(bbrelay wait [^`]*)`", result.stdout)
+                self.assertIsNotNone(match, result.stdout)
+                self.assertEqual(match.group(1),
+                                 bbrelay.wait_command(identifier, "runner", token))
+                bbrelay.remove_registration(self.board, "runner")
+
     def test_opencode_and_antigravity_sessions_join(self):
         text, token = self.instruction("runner", "opencode")
         self.assertIn("`bbrelay wait --timeout 3600 --as runner:%s`" % token, text)
@@ -128,7 +187,9 @@ class WaitInstructionTest(BoardTestCase):
 
     def test_wait_default_timeout_follows_the_profile(self):
         for identifier in IDS:
-            expected = 260.0 if identifier == "rovodev" else 3600.0
+            expected = (260.0 if identifier == "rovodev"
+                        else 290.0 if identifier == "mistral-vibe"
+                        else 3600.0)
             self.assertEqual(bbrelay.harness_timeout(identifier), expected)
         self.assertEqual(bbrelay.harness_timeout("unknown"), bbrelay.DEFAULT_TIMEOUT)
 
@@ -140,6 +201,7 @@ class WaitInstructionTest(BoardTestCase):
             "pi": (".agents/skills/", "/skill:bbrelay-runner"),
             "antigravity-cli": (".agents/skills/", "/bbrelay-runner"),
             "rovodev": (".rovodev/skills/", "use the bbrelay-runner skill"),
+            "mistral-vibe": (".vibe/skills/", "/bbrelay-runner"),
         }
         for identifier, (folder, invocation) in expected.items():
             self.assertEqual(bbrelay.HARNESSES[identifier]["skills"], folder)
