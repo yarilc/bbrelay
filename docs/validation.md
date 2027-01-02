@@ -3,6 +3,43 @@
 Each check that a change ran, with its result, or as unavailable with the
 reason. Newer entries come first within each change.
 
+## harden-worker-wait-loop
+
+### Integration (2027-01-02)
+
+Environment: Linux `aarch64`, host Python 3.11.2; Python 3.9.25 in the cached
+Rocky Linux 9 image `459155a169a0` with `--network=none --pull=never
+--read-only`, the checkout bind-mounted read-only at its own path and a
+private `/work` tmpfs. Host test temporary directories were private 0700
+directories under `/tmp`, outside the workspace tree (design D9), and were
+removed afterwards; no `__pycache__` was left.
+
+| Check | Result |
+| --- | --- |
+| 1.1 Red: `tests.test_harness`, `tests.test_cycle`, `tests.test_roles` against unchanged `bin/bbrelay` | Failed as expected: `Ran 51 tests`, `FAILED (failures=11, errors=1)` (`KeyError` on unknown harness in `wait_instruction`, missing Codex warning phrases, missing full wait instruction and `WAIT_RESULTS` on `assign` and `report`); unrelated tests passed. |
+| 1.2 Green: `tests.test_harness`, `tests.test_cycle`, `tests.test_roles` after D1, D2, D3 in `bin/bbrelay` | Pass: `Ran 51 tests`, `OK`, 0 failures, 0 errors. |
+| 1.3 `tests.test_readme` after `README.md` (`### Wait instructions`, `bbrelay assign`, `bbrelay report`) and `tests/test_readme.py` updates | Pass: `Ran 9 tests`, `OK`. |
+| 2.1 Red: `tests.test_skills`, `tests.test_wait` against unchanged skills and `role_card()` | Failed as expected: `Ran 43 tests`, `FAILED (failures=21)` (only new/updated loop and role-card assertions failed); unrelated tests passed. |
+| 2.2 Green: `tests.test_skills`, `tests.test_wait`, `wc -l`, `git diff --name-only main -- share/` after D4 (`role_card()`) and D5 (five role skills) | Pass: `Ran 43 tests`, `OK` (`test_skills_stay_short` and `test_no_bbrelay_version` included); `wc -l` 52 (planner), 55 (runner), 56 (verifier), 56 (archiver), 59 (coordinator), all `< 60`; `git diff main -- share/` touched only those five `SKILL.md` files. |
+| 2.3 `python3 -I -B tools/fingerprints.py` (twice), `ast.literal_eval` comparison against `main:bin/bbrelay`, `tests.test_fingerprints`, `tests.test_skill_install` | Pass: first run added 1 fingerprint each for the five edited `SKILL.md` paths and preserved every earlier pair; second run reported `bin/bbrelay is unchanged`; `tests.test_fingerprints` + `tests.test_skill_install` + `tests.test_readme` `Ran 48 tests`, `OK`. |
+| 2.4 `README.md` (`bbrelay wait` role-card paragraph), `CHANGELOG.md` (`## [Unreleased]` -> `### Changed`), `tests.test_readme`, `tools/pack.py --check-tag "v$(cat VERSION)"`, `git diff main -- CHANGELOG.md` | Pass: `tests.test_readme` `Ran 9 tests`, `OK`; `pack.py --check-tag v0.3.0` exit 0; `CHANGELOG.md` diff touches only `## [Unreleased]`. |
+| 3.1 Host `TMPDIR="$(mktemp -d /tmp/bbrelay-tests.XXXXXX)" PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v` | Pass: `Ran 305 tests in 125.206s`, `OK`, 0 failures, 0 errors, 0 skipped; temporary `TMPDIR` removed; `find . -name __pycache__` empty. |
+| 3.2 Python 3.9.25 `compile()` of `bin/bbrelay`, `tools/fingerprints.py`, and all 7 edited test files in image `459155a169a0` | Pass: `COMPILE_OK` (exit 0). |
+| 3.2 Python 3.9.25 focused test modules and full `python3 -B -m unittest` in image `459155a169a0` with `TMPDIR=/work` | Pass: focused `Ran 113 tests in 40.664s`, `OK (skipped=2)` (`git` absent); full `Ran 305 tests in 99.397s`, `OK (skipped=31)` (30 `git` absent, 1 root unreadable-file test). |
+| 3.3 `tools/pack.py --check-tag "v$(cat VERSION)"` and double deterministic `tools/pack.py --output` dry run, `sha256sum -c`, `cmp`, `privacy.py files` | Pass (exit 0): both archives and `SHA256SUMS` identical; `bbrelay-0.3.0.tar` SHA-256 `aa81445aee61bcc918547310637f49beb3b0f236fcab7f3a3c4d250f53b4a1ff`; `privacy.py files` exit 0; both temporary directories removed. |
+| 3.4 Static checks (`git diff --check main`, CI CRLF scan, `VERSION` / `bbrelay-leave` / `agents/openai.yaml` unchanged, `BOARD_FORMAT = 1`, Markdown link/anchor/table check) | Pass (exit 0): 0 diff whitespace errors, 0 CRLF files, `VERSION` (`0.3.0`), `bbrelay-leave`, and all `agents/openai.yaml` unchanged, `BOARD_FORMAT = 1` at line 28, Markdown check `MARKDOWN_OK` before and after this record was written. |
+| 3.5 `openspec validate harden-worker-wait-loop --strict` and `openspec validate --all --strict` | Pass (exit 0): `Change 'harden-worker-wait-loop' is valid`; `Totals: 5 passed, 0 failed (5 items)`, 0 errors, 0 warnings. |
+| 3.7 `python3 -I -B .github/scripts/privacy.py staged` and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Pass (exit 0): `privacy.py staged` passed before each commit; `privacy.py check --ref HEAD` passed on the implementation commit (`3805d7c`). The final `privacy.py check --ref HEAD` result after this record commit is included in the runner's report. |
+
+No check was unavailable. The hosted CI, which runs the suite on Python 3.9 and
+3.12 after a push, is not run here; nothing is pushed until the maintainer asks.
+
+Not changed: `VERSION` stays `0.3.0`, `BOARD_FORMAT` stays `1`, `WAIT_RESULTS`
+stays unchanged, `bbrelay-leave/SKILL.md` and every `agents/openai.yaml` stay
+unchanged, and the workspace's own `.bbrelay/` and installed skill copies were
+not touched. No release follows: the `## [Unreleased]` notes ship with the next
+release.
+
 ## align-bbrelay-docs-and-specs
 
 ### Integration (2026-12-31)

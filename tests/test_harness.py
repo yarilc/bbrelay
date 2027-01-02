@@ -91,15 +91,24 @@ class WaitInstructionTest(BoardTestCase):
     def test_codex_session_joins(self):
         text, token = self.instruction("verifier", "codex")
         command = "`bbrelay wait --timeout 3600 --as verifier:%s`" % token
+        self.assertIn("Codex never notifies when a background terminal exits", text)
+        self.assertIn("start `bbrelay wait` immediately in the same turn", text)
+        self.assertIn("NEVER end your turn while `bbrelay wait` is still running", text)
         self.assertIn("start %s with `exec_command`" % command, text)
         self.assertIn("call `write_stdin` on that session with empty `chars`", text)
-        self.assertIn("until the command exits", text)
         cell, direct = text.split("Otherwise", 1)
         self.assertIn("If your shell tools run from code cells, do it all in one cell", cell)
         self.assertIn('`// @exec: {"yield_time_ms": 3660000}`', cell)
-        self.assertIn("`yield_time_ms: 300000`, in a loop", cell)
+        self.assertIn("`yield_time_ms: 300000`, staying in the `write_stdin` loop in that "
+                      "cell until `bbrelay wait` exits", cell)
         self.assertIn("make the same calls directly", direct)
         self.assertIn("`yield_time_ms: 3660000` on `write_stdin`", direct)
+        self.assertIn("stay in the `write_stdin` loop until `bbrelay wait` exits", direct)
+
+    def test_wait_instruction_unknown_harness_fallback(self):
+        expected = "Run `bbrelay wait --timeout 3600 --as runner:tok`."
+        self.assertEqual(bbrelay.wait_instruction("unknown", "runner", "tok"), expected)
+        self.assertEqual(bbrelay.wait_instruction(None, "runner", "tok"), expected)
 
     def test_rovo_dev_session_joins(self):
         text, token = self.instruction("planner", "rovodev")

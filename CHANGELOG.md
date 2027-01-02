@@ -8,6 +8,23 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `bbrelay assign` and `bbrelay report` print the session harness's full
+  wait instruction (falling back to the bare `wait` command when the stored
+  harness id is unknown) followed by the wait exit-code summary, matching
+  `join` and the role card.
+- The `codex` wait instruction warns that Codex never notifies when a
+  background terminal exits, requires starting `bbrelay wait` immediately
+  in the same turn and never ending the turn while `bbrelay wait` is still
+  running, and requires staying in the code cell or `write_stdin` loop
+  until `bbrelay wait` exits.
+- The four worker skills (`bbrelay-planner`, `bbrelay-runner`,
+  `bbrelay-verifier`, `bbrelay-archiver`) and their role cards instruct
+  acting immediately when `wait` delivers an assignment without ending the
+  turn to announce work, and starting `bbrelay wait` immediately in the
+  same turn after `bbrelay report`. `bbrelay-coordinator` and the
+  coordinator role card instruct starting `bbrelay wait` immediately in the
+  same turn after `bbrelay assign`. After updating, run `bbrelay init` to
+  replace the earlier copies of the five role skills.
 - The `--help` summaries of `bbrelay init` and the `bbrelay skills` commands
   say "bbrelay skills" for the six shipped skills. The exit code list of
   `bbrelay --help` and of every command's help names `130`, the code of an

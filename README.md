@@ -323,10 +323,14 @@ always safe. It wakes the model only when there is something to do:
 
 Every delivery ends with the session's role card: its role, its outcomes,
 its OpenSpec skills, its contract and limits, and the exact `report` and
-`wait` commands with its `--as` value. A worker's `report` command carries
-the assignment's number. The coordinator's card has the
-`assign` and `revoke` commands instead of `report`. A session whose context
-was compacted finds its contract again at its next turn.
+`wait` commands with its `--as` value. A worker's card also instructs
+acting immediately without ending its turn to announce work, and starting
+`bbrelay wait` immediately in the same turn after `bbrelay report`; its
+`report` command carries the assignment's number. The coordinator's card
+has the `assign` and `revoke` commands instead of `report` and instructs
+starting `bbrelay wait` immediately in the same turn after
+`bbrelay assign`. A session whose context was compacted finds its contract
+again at its next turn.
 
 ### `bbrelay unit add <name> --file <brief> --as coordinator:<token>`
 
@@ -346,7 +350,9 @@ bbrelay takes a Markdown file, or `-` for standard input.
 Gives the turn to a worker on the current unit. It needs the turn, and the
 role must be allowed by the cycle (see "The cycle" below). `--deadline`
 takes a duration such as `90m` or `1h30m`. When it passes without a report,
-the coordinator's `wait` exits with code 4.
+the coordinator's `wait` exits with code 4. After assigning, it prints the
+session harness's wait instruction (falling back to the bare `wait` command
+if the stored harness id is unknown) and the exit-code summary.
 
 ### `bbrelay report <outcome> --file <report> --as <role>:<token> --assignment <number>`
 
@@ -357,7 +363,9 @@ assignment is not open, so a late report on a revoked assignment cannot
 close a newer one. The planner,
 the runner and the archiver report `done` or `blocked`. The verifier
 reports `pass`, `fail` or `blocked`. A `blocked` report carries a question
-or a problem for the coordinator, and is not checked against Git.
+or a problem for the coordinator, and is not checked against Git. After
+reporting, it prints the session harness's wait instruction (with the same
+unknown-harness fallback) and the exit-code summary.
 
 ### `bbrelay revoke --as coordinator:<token> [--file <note>]`
 
@@ -510,20 +518,23 @@ prompt.
 
 ### Wait instructions
 
-`join` prints the instruction for the session's harness, with the role and
-the token in place of `<role>` and `<token>`:
+`join`, `assign` and `report` print the instruction for the session's
+harness, with the role and the token in place of `<role>` and `<token>`:
 
 - **Claude Code:** Run `bbrelay wait --timeout 3600 --as <role>:<token>` as
   a background command (the Bash tool with `run_in_background: true`), then
   end your turn until the command exits: you are re-invoked then.
-- **Codex CLI:** If your shell tools run from code cells, do it all in one
-  cell that starts with `// @exec: {"yield_time_ms": 3660000}`: start
+- **Codex CLI:** Codex never notifies when a background terminal exits:
+  start `bbrelay wait` immediately in the same turn and NEVER end your turn
+  while `bbrelay wait` is still running. If your shell tools run from code
+  cells, do it all in one cell that starts with
+  `// @exec: {"yield_time_ms": 3660000}`: start
   `bbrelay wait --timeout 3600 --as <role>:<token>` with `exec_command`,
   then call `write_stdin` on that session with empty `chars` and
-  `yield_time_ms: 300000`, in a loop until the command exits, and only then
-  end the cell. Otherwise make the same calls directly, with
-  `yield_time_ms: 3660000` on `write_stdin`, and call it again until the
-  command exits.
+  `yield_time_ms: 300000`, staying in the `write_stdin` loop in that cell
+  until `bbrelay wait` exits, and only then end the cell. Otherwise make
+  the same calls directly, with `yield_time_ms: 3660000` on `write_stdin`,
+  and stay in the `write_stdin` loop until `bbrelay wait` exits.
 - **OpenCode:** Run `bbrelay wait --timeout 3600 --as <role>:<token>` as a
   background command (the bash tool with `background: true`), then end your
   turn until the command exits: you are resumed then.

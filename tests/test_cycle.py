@@ -1,5 +1,6 @@
 """Tasks 5.2 and 5.5: assignment, report outcomes, revocation and unit history."""
 
+import json
 import time
 import unittest
 
@@ -20,8 +21,11 @@ class AssignmentTest(GroupTestCase):
 
     def test_assignment_with_a_deadline(self):
         result = self.cli_assign("runner", "--deadline", "90m")
-        self.assertIn("Wait for the report: `bbrelay wait --timeout 3600 --as coordinator:",
+        self.assertIn("Wait for the report. %s"
+                      % bbrelay.wait_instruction("claude-code", "coordinator",
+                                                 self.tokens["coordinator"]),
                       result.stdout)
+        self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
         opened = self.state().open
         self.assertEqual(self.state().holder, "runner")
         assigned = bbrelay.parse_iso(opened.get("time"))
@@ -54,6 +58,36 @@ class AssignmentTest(GroupTestCase):
         self.assertExit(result, 0)
         self.assertEqual(self.state().open.body, "Implement add-foo from stdin.\n")
 
+    def test_assign_prints_harness_wait_instruction_and_fallback(self):
+        for harness in ("codex", "rovodev"):
+            with self.subTest(harness=harness):
+                bbrelay.remove_registration(self.board, "coordinator")
+                self.tokens["coordinator"] = self.join("coordinator", harness=harness)
+                result = self.cli_assign("runner")
+                self.assertIn("Wait for the report. %s"
+                              % bbrelay.wait_instruction(harness, "coordinator",
+                                                         self.tokens["coordinator"]),
+                              result.stdout)
+                self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
+                self.assertExit(self.as_role("coordinator", "revoke"), 0)
+
+        for stored in ("unknown-harness", None):
+            with self.subTest(stored=stored):
+                path = self.board.registration_path("coordinator")
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if stored is None:
+                    data.pop("harness", None)
+                else:
+                    data["harness"] = stored
+                path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+                result = self.cli_assign("runner")
+                self.assertIn(
+                    "Wait for the report. Run `bbrelay wait --timeout 3600 --as coordinator:%s`."
+                    % self.tokens["coordinator"],
+                    result.stdout)
+                self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
+                self.assertExit(self.as_role("coordinator", "revoke"), 0)
+
 
 class ReportOutcomesTest(GroupTestCase):
     def setUp(self):
@@ -84,8 +118,10 @@ class ReportOutcomesTest(GroupTestCase):
         result = self.cli_report("runner", "blocked",
                                  text="Which base branch should the fix target?\n")
         self.assertIn("The turn is back with the coordinator", result.stdout)
-        self.assertIn("Wait for your next assignment: `bbrelay wait --timeout 3600 --as runner:",
+        self.assertIn("Wait for your next assignment. %s"
+                      % bbrelay.wait_instruction("claude-code", "runner", self.tokens["runner"]),
                       result.stdout)
+        self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
         waited = self.as_role("coordinator", "wait", "--timeout", "5")
         self.assertExit(waited, 0)
         self.assertIn("blocked report from the runner on add-foo", waited.stdout)
@@ -102,6 +138,35 @@ class ReportOutcomesTest(GroupTestCase):
         self.cli_assign("runner")
         result = self.cli_report("coordinator", "done", code=2)
         self.assertIn("the coordinator does not report", result.stderr)
+
+    def test_report_prints_harness_wait_instruction_and_fallback(self):
+        for harness in ("codex", "rovodev"):
+            with self.subTest(harness=harness):
+                bbrelay.remove_registration(self.board, "runner")
+                self.tokens["runner"] = self.join("runner", harness=harness)
+                self.cli_assign("runner")
+                result = self.cli_report("runner", "blocked")
+                self.assertIn("Wait for your next assignment. %s"
+                              % bbrelay.wait_instruction(harness, "runner", self.tokens["runner"]),
+                              result.stdout)
+                self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
+
+        for stored in ("unknown-harness", None):
+            with self.subTest(stored=stored):
+                path = self.board.registration_path("runner")
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if stored is None:
+                    data.pop("harness", None)
+                else:
+                    data["harness"] = stored
+                path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+                self.cli_assign("runner")
+                result = self.cli_report("runner", "blocked")
+                self.assertIn(
+                    "Wait for your next assignment. Run `bbrelay wait --timeout 3600 "
+                    "--as runner:%s`." % self.tokens["runner"],
+                    result.stdout)
+                self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
 
 
 class RevocationTest(GroupTestCase):
