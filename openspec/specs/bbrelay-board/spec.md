@@ -202,7 +202,7 @@ While an assignment is open, a coordinator `wait` SHALL exit with code `5` and p
 - **THEN** the command exits with code 2 and names `--stale`
 
 ### Requirement: Harness identification
-`join` SHALL identify the session's harness among the supported harnesses. It SHALL use `--harness <id>` when given, else the `AI_AGENT` variable, else the harness's own environment variables. When none applies it SHALL refuse with exit code 2 and list the supported ids: `claude-code`, `codex`, `opencode`, `pi`, `antigravity-cli` and `rovodev`.
+`join` SHALL identify the session's harness among the supported harnesses. It SHALL use `--harness <id>` when given, else the `AI_AGENT` variable, else the harness's own environment variables. When none applies it SHALL refuse with exit code 2 and list the supported ids: `claude-code`, `codex`, `opencode`, `pi`, `antigravity-cli`, `rovodev` and `mistral-vibe`.
 
 #### Scenario: Identified by AI_AGENT
 - **WHEN** a session with `AI_AGENT=claude-code_2-1-352_agent` runs `bbrelay join runner`
@@ -211,6 +211,18 @@ While an assignment is open, a coordinator `wait` SHALL exit with code `5` and p
 #### Scenario: Identified by the harness's own variables
 - **WHEN** a session without `AI_AGENT` and with `CODEX_THREAD_ID` set runs `bbrelay join verifier`
 - **THEN** the registration records the harness `codex`
+
+#### Scenario: Identified by the Mistral Vibe session variable
+- **WHEN** a session without `AI_AGENT` and with `VIBE_SESSION=1` runs `bbrelay join planner`
+- **THEN** the registration records the harness `mistral-vibe`
+
+#### Scenario: AI_AGENT before the Mistral Vibe session variable
+- **WHEN** a session with `AI_AGENT=claude-code_2-1-352_agent` and `VIBE_SESSION=1`, such as a Claude Code session started from a Mistral Vibe shell, runs `bbrelay join runner`
+- **THEN** the registration records the harness `claude-code`
+
+#### Scenario: Mistral Vibe home variable alone
+- **WHEN** `join` runs with `VIBE_HOME` set and without `--harness`, `AI_AGENT`, `VIBE_SESSION` or any other harness's own variables
+- **THEN** it exits with code 2, lists the supported harness ids, and registers nothing
 
 #### Scenario: Explicit harness
 - **WHEN** a session with `AI_AGENT=opencode` runs `bbrelay join planner --harness pi`
@@ -238,6 +250,10 @@ After a successful `join`, `assign` or `report`, the CLI SHALL print the wait in
 #### Scenario: Rovo Dev session joins
 - **WHEN** a Rovo Dev session joins as planner
 - **THEN** the output tells it to run `bbrelay wait --timeout 260` in the foreground with the shell tool's `timeout` set to 270, followed by the exit-code summary
+
+#### Scenario: Mistral Vibe session joins
+- **WHEN** a Mistral Vibe session joins as planner
+- **THEN** the output tells it to run `bbrelay wait --timeout 290` in the foreground with the bash tool's `timeout_seconds` set to 300, states that the command returns before that limit, and tells it not to run `bbrelay wait` with `tools.process.start` or any background process because Mistral Vibe does not notify it when a background process exits, followed by the exit-code summary
 
 #### Scenario: Codex worker reports
 - **WHEN** a runner registered with harness `codex` runs `bbrelay report done`
