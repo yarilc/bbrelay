@@ -76,7 +76,7 @@ class OneSessionPerRoleTest(BoardTestCase):
         self.assertEqual(list(self.board.roles.iterdir()), [])
 
     def test_join_wait_instruction_matches_recorded_harness(self):
-        for harness in ("codex", "rovodev"):
+        for harness in ("codex", "rovodev", "mistral-vibe"):
             with self.subTest(harness=harness):
                 result = self.run_cli("join", "runner", "--harness", harness)
                 self.assertExit(result, 0)

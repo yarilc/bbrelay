@@ -59,7 +59,7 @@ class AssignmentTest(GroupTestCase):
         self.assertEqual(self.state().open.body, "Implement add-foo from stdin.\n")
 
     def test_assign_prints_harness_wait_instruction_and_fallback(self):
-        for harness in ("codex", "rovodev"):
+        for harness in ("codex", "rovodev", "mistral-vibe"):
             with self.subTest(harness=harness):
                 bbrelay.remove_registration(self.board, "coordinator")
                 self.tokens["coordinator"] = self.join("coordinator", harness=harness)
@@ -140,7 +140,7 @@ class ReportOutcomesTest(GroupTestCase):
         self.assertIn("the coordinator does not report", result.stderr)
 
     def test_report_prints_harness_wait_instruction_and_fallback(self):
-        for harness in ("codex", "rovodev"):
+        for harness in ("codex", "rovodev", "mistral-vibe"):
             with self.subTest(harness=harness):
                 bbrelay.remove_registration(self.board, "runner")
                 self.tokens["runner"] = self.join("runner", harness=harness)

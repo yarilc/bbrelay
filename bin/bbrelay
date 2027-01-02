@@ -163,9 +163,26 @@ HARNESSES = {
                 "It returns before that limit.",
         "setup": None,
     },
+    "mistral-vibe": {
+        "name": "Mistral Vibe",
+        "ai_agent": None,
+        "variables": ("VIBE_SESSION",),
+        "skills": ".vibe/skills/",
+        "invoke": "/{skill}",
+        "by_name": False,
+        "strategy": "Foreground within a tool limit",
+        "timeout": 290,
+        "wait": "Run `{command}` in the foreground, with the bash tool's `timeout_seconds` set "
+                "to 300. It returns before that limit. Do not use `tools.process.start` or "
+                "background processes for `bbrelay wait`: Mistral Vibe does not notify you "
+                "when a background process exits.",
+        "setup": "Trust the workspace in each Mistral Vibe session: Mistral Vibe reads project "
+                 "skills only in a trusted workspace (or a subfolder of one).",
+    },
 }
 # Step 3 of the identification: the harnesses that set no AI_AGENT come first.
-OWN_VARIABLE_ORDER = ("codex", "antigravity-cli", "rovodev", "claude-code", "opencode", "pi")
+OWN_VARIABLE_ORDER = ("codex", "antigravity-cli", "rovodev", "mistral-vibe", "claude-code",
+                      "opencode", "pi")
 WAIT_RESULTS = ("Exit code 3 means no turn yet: run the same command again, the same way. "
                 "Exit code 0 means it is your turn: act on the message it prints.")
 
@@ -949,7 +966,7 @@ def skill_invocation(identifier, skill):
 # The CLI finds its skills from its own resolved path (design D14), so a
 # checkout, an extracted release and a link to bin/bbrelay behave the same.
 SKILLS_DIR = Path(__file__).resolve().parent.parent / "share" / "bbrelay" / "skills"
-SKILL_FOLDERS = (".agents/skills", ".claude/skills", ".rovodev/skills")
+SKILL_FOLDERS = (".agents/skills", ".claude/skills", ".rovodev/skills", ".vibe/skills")
 SKILL_FILES = ("SKILL.md", "agents/openai.yaml")
 ROLE_SKILLS = tuple("bbrelay-" + role for role in ROLES)
 LEAVE_SKILL = "bbrelay-leave"
@@ -961,6 +978,9 @@ OPENSPEC_SKILLS = {
     "verifier": ("openspec-verify-change",),
     "archiver": ("openspec-sync-specs", "openspec-archive-change"),
 }
+# Other project skill folders where `join` also accepts a harness's OpenSpec
+# skills, because the harness reads them (design D4 of add-mistral-vibe-harness).
+OPENSPEC_EXTRA_FOLDERS = {"mistral-vibe": (".agents/skills",)}
 ROLE_CONTRACTS = {
     "coordinator": "edit no repository. Queue the units that the operator asks for, assign "
                    "each step that the cycle allows (`bbrelay status` names the roles), read "
@@ -1173,14 +1193,16 @@ def skill_problems(root, harness, role):
                       "in %s to update them.%s Nothing was registered."
                       % (root / folder, ", ".join("%s (%s)" % item for item in stale), root,
                          hint))
+    folders = (folder,) + OPENSPEC_EXTRA_FOLDERS.get(harness, ())
     missing = [name for name in OPENSPEC_SKILLS.get(role, ())
-               if not (root / folder / name / "SKILL.md").is_file()]
+               if not any((root / place / name / "SKILL.md").is_file() for place in folders)]
     if missing:
         raise Refusal("the %s needs the OpenSpec skill%s %s in %s, which %s missing. Install "
                       "the OpenSpec skills for this harness, for example with `openspec init`. "
                       "Nothing was registered."
                       % (role, "s" if len(missing) > 1 else "", " and ".join(missing),
-                         root / folder, "are" if len(missing) > 1 else "is"))
+                         " or ".join(str(root / place) for place in folders),
+                         "are" if len(missing) > 1 else "is"))
 
 
 def invocation_lines(names):

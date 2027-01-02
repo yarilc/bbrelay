@@ -270,7 +270,7 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
     def test_worker_card_turn_and_wait_instructions(self):
         token = "f" * 32
         for role in bbrelay.WORKERS:
-            for harness in ("claude-code", "codex"):
+            for harness in ("claude-code", "codex", "mistral-vibe"):
                 with self.subTest(role=role, harness=harness):
                     card = bbrelay.role_card(role, harness, token, "add-foo", "000007")
                     self.assertIn("- Turn: act on the delivered assignment immediately; do not "
@@ -284,7 +284,7 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
 
     def test_coordinator_card_wait_instruction_without_worker_turn_bullet(self):
         token = "f" * 32
-        for harness in ("claude-code", "codex"):
+        for harness in ("claude-code", "codex", "mistral-vibe"):
             with self.subTest(harness=harness):
                 card = bbrelay.role_card("coordinator", harness, token, "add-foo")
                 self.assertIn("- Stale: pass `--stale <duration>` to `bbrelay wait` to wake "

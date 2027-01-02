@@ -43,7 +43,7 @@ class InstallTestCase(BoardTestCase):
             if line.startswith("  "):
                 path, _, state = line.strip().rpartition(": ")
                 states[path] = state
-        self.assertEqual(len(states), 36)
+        self.assertEqual(len(states), 48)
         return states
 
 
@@ -51,7 +51,9 @@ class InstallationTest(InstallTestCase):
     def test_init_in_a_new_workspace(self):
         result = self.run_cli("init")
         self.assertExit(result, 0)
-        self.assertIn("36 files written, 0 already current", result.stdout)
+        self.assertIn("48 files written, 0 already current", result.stdout)
+        self.assertIn(".agents/skills/, .claude/skills/, .rovodev/skills/, .vibe/skills/",
+                      result.stdout)
         for folder in FOLDERS:
             for relative in bbrelay.skill_paths():
                 path = self.copy(relative, folder)
@@ -65,7 +67,7 @@ class InstallationTest(InstallTestCase):
     def test_no_folder_for_harnesses_that_read_the_shared_one(self):
         self.init_board(openspec=False)
         self.assertEqual(sorted(path.name for path in self.root.iterdir()),
-                         [".agents", ".bbrelay", ".claude", ".rovodev"])
+                         [".agents", ".bbrelay", ".claude", ".rovodev", ".vibe"])
         for name in (".codex", ".opencode", ".pi", ".agent", ".gemini"):
             self.assertFalse((self.root / name).exists(), name)
 
@@ -83,12 +85,14 @@ class InstallationTest(InstallTestCase):
                  for line in role_block.splitlines() if line.startswith("  ")}
         self.assertIn("/bbrelay-coordinator", lines["Claude Code"].split(", "))
         self.assertIn("/bbrelay-coordinator", lines["Antigravity CLI"].split(", "))
+        self.assertIn("/bbrelay-coordinator", lines["Mistral Vibe"].split(", "))
         self.assertIn("$bbrelay-coordinator", lines["Codex CLI"].split(", "))
         self.assertIn("@bbrelay-coordinator", lines["OpenCode"].split(", "))
         self.assertIn("/skill:bbrelay-coordinator", lines["Pi"].split(", "))
         self.assertIn("ask for the skill by name", lines["Rovo Dev CLI"])
         self.assertIn('"use the bbrelay-coordinator skill"', lines["Rovo Dev CLI"])
-        for name in ("Claude Code", "Codex CLI", "OpenCode", "Pi", "Antigravity CLI"):
+        for name in ("Claude Code", "Codex CLI", "OpenCode", "Pi", "Antigravity CLI",
+                     "Mistral Vibe"):
             self.assertEqual(len(lines[name].split(", ")), 5, name)
         self.assertNotIn("bbrelay-leave", role_block)
 
@@ -106,6 +110,7 @@ class InstallationTest(InstallTestCase):
             "  Antigravity CLI: /bbrelay-leave",
             '  Rovo Dev CLI: ask for the skill by name in the prompt, such as '
             '"use the bbrelay-leave skill"',
+            "  Mistral Vibe: /bbrelay-leave",
         ]
         self.assertEqual([line for line in block.splitlines() if line.startswith("  ")],
                          expected)
@@ -117,11 +122,21 @@ class InstallationTest(InstallTestCase):
         shutil.rmtree(str(self.board.dir))
         result = self.run_cli("init")
         self.assertExit(result, 0)
-        self.assertIn("6 files written, 30 already current", result.stdout)
+        self.assertIn("8 files written, 40 already current", result.stdout)
         for folder in FOLDERS:
             for relative in ("bbrelay-leave/SKILL.md",
                              "bbrelay-leave/agents/openai.yaml"):
                 self.assertEqual(self.copy(relative, folder).read_bytes(), shipped(relative))
+
+    def test_init_adds_the_vibe_folder(self):
+        self.assertExit(self.run_cli("init"), 0)
+        shutil.rmtree(str(self.root / ".vibe"))
+        shutil.rmtree(str(self.board.dir))
+        result = self.run_cli("init")
+        self.assertExit(result, 0)
+        self.assertIn("12 files written, 36 already current", result.stdout)
+        for relative in bbrelay.skill_paths():
+            self.assertEqual(self.copy(relative, ".vibe/skills").read_bytes(), shipped(relative))
 
 
 class OwnCopiesTest(InstallTestCase):
@@ -149,7 +164,7 @@ class OwnCopiesTest(InstallTestCase):
         self.upgrade(skill)
         result = self.run_cli("init", cli=cli)
         self.assertExit(result, 0)
-        self.assertIn("3 files written, 33 already current", result.stdout)
+        self.assertIn("4 files written, 44 already current", result.stdout)
         self.assertNotIn("Kept", result.stdout)
         for folder in FOLDERS:
             self.assertEqual(self.copy(RUNNER, folder).read_bytes(), shipped(RUNNER))
@@ -166,7 +181,7 @@ class OwnCopiesTest(InstallTestCase):
                       result.stdout)
         self.assertEqual(result.stdout.count("Kept"), 1)
         self.assertEqual(self.copy(RUNNER).read_bytes(), edited)
-        for folder in (".claude/skills", ".rovodev/skills"):
+        for folder in (".claude/skills", ".rovodev/skills", ".vibe/skills"):
             self.assertEqual(self.copy(RUNNER, folder).read_bytes(), shipped(RUNNER))
 
     def test_board_deleted(self):
@@ -174,7 +189,7 @@ class OwnCopiesTest(InstallTestCase):
         shutil.rmtree(str(self.board.dir))
         result = self.run_cli("init")
         self.assertExit(result, 0)
-        self.assertIn("0 files written, 36 already current", result.stdout)
+        self.assertIn("0 files written, 48 already current", result.stdout)
         self.assertNotIn("Kept", result.stdout)
 
     def test_linked_copy_is_kept(self):
@@ -215,6 +230,14 @@ class StatusAndRemovalTest(InstallTestCase):
                          "missing")
         self.assertEqual(set(states.values()), {"current"})
 
+    def test_status_of_the_vibe_folder(self):
+        self.init_board()
+        self.copy("bbrelay-verifier/agents/openai.yaml", ".vibe/skills").unlink()
+        states = self.skills_status()
+        self.assertEqual(states.pop(".vibe/skills/bbrelay-verifier/agents/openai.yaml"),
+                         "missing")
+        self.assertEqual(set(states.values()), {"current"})
+
     def test_status_without_a_board(self):
         self.init_board()
         shutil.rmtree(str(self.board.dir))
@@ -237,7 +260,7 @@ class StatusAndRemovalTest(InstallTestCase):
         result = self.run_cli("skills", "status", cwd=below)
         self.assertExit(result, 0)
         self.assertIn("bbrelay skills in %s:" % self.root, result.stdout)
-        self.assertIn("36 current.", result.stdout)
+        self.assertIn("48 current.", result.stdout)
         self.assertEqual(before, self.tree())
 
     def test_status_uses_bbrelay_root_before_the_upward_search(self):
@@ -256,7 +279,7 @@ class StatusAndRemovalTest(InstallTestCase):
                               environment=clean_environment(BBRELAY_ROOT=str(self.root)))
         self.assertExit(result, 0)
         self.assertIn("bbrelay skills in %s:" % self.root, result.stdout)
-        self.assertIn("36 current.", result.stdout)
+        self.assertIn("48 current.", result.stdout)
         self.assertNotIn("modified", result.stdout)
         self.assertEqual(before, (self.tree(), files_below(other)))
 
@@ -268,7 +291,7 @@ class StatusAndRemovalTest(InstallTestCase):
                               environment=clean_environment(BBRELAY_ROOT=str(empty)))
         self.assertExit(result, 0)
         self.assertIn("bbrelay skills in %s:" % empty, result.stdout)
-        self.assertIn("36 missing.", result.stdout)
+        self.assertIn("48 missing.", result.stdout)
         self.assertEqual(list(empty.iterdir()), [])
         self.assertEqual(list(self.root.iterdir()), [])
 
@@ -279,7 +302,7 @@ class StatusAndRemovalTest(InstallTestCase):
         result = self.run_cli("skills", "remove")
         self.assertExit(result, 0)
         self.assertIn("Kept .claude/skills/bbrelay-runner/SKILL.md", result.stdout)
-        self.assertIn("35 bbrelay skill files removed, 1 kept.", result.stdout)
+        self.assertIn("47 bbrelay skill files removed, 1 kept.", result.stdout)
         self.assertTrue(edited.is_file())
         remaining = sorted(str(path.relative_to(self.root))
                            for folder in FOLDERS for path in (self.root / folder).rglob("*")
@@ -294,7 +317,7 @@ class StatusAndRemovalTest(InstallTestCase):
         self.init_board()
         result = self.run_cli("skills", "remove")
         self.assertExit(result, 0)
-        self.assertIn("36 bbrelay skill files removed, 0 kept.", result.stdout)
+        self.assertIn("48 bbrelay skill files removed, 0 kept.", result.stdout)
         remaining = [str(path.relative_to(self.root))
                      for folder in FOLDERS for path in (self.root / folder).rglob("*")
                      if "bbrelay-" in str(path.relative_to(self.root))]
@@ -316,7 +339,7 @@ class StatusAndRemovalTest(InstallTestCase):
         result = self.run_cli("skills", "remove", cwd=outside,
                               environment=clean_environment(BBRELAY_ROOT=str(self.root)))
         self.assertExit(result, 0)
-        self.assertIn("36 bbrelay skill files removed, 0 kept.", result.stdout)
+        self.assertIn("48 bbrelay skill files removed, 0 kept.", result.stdout)
         remaining = [str(path.relative_to(self.root))
                      for folder in FOLDERS for path in (self.root / folder).rglob("*")
                      if "bbrelay-" in str(path.relative_to(self.root))]
@@ -374,7 +397,7 @@ class FreshnessTest(InstallTestCase):
         shutil.rmtree(str(self.board.dir))
         result = self.run_cli("init", cli=newer)
         self.assertExit(result, 0)
-        self.assertIn("0 files written, 36 already current", result.stdout)
+        self.assertIn("0 files written, 48 already current", result.stdout)
         after = [(path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes())
                  for path in copies]
         self.assertEqual(after, before)
@@ -392,7 +415,7 @@ class FreshnessTest(InstallTestCase):
         states = self.skills_status()
         self.assertEqual(set(states.values()), {"current"})
         result = self.run_cli("init")
-        self.assertIn("0 files written, 36 already current", result.stdout)
+        self.assertIn("0 files written, 48 already current", result.stdout)
         self.assertTrue(self.copy(RUNNER, ".claude/skills").read_bytes().startswith(
             b"\xef\xbb\xbf"))
 
@@ -447,6 +470,65 @@ class FreshnessTest(InstallTestCase):
         for name in bbrelay.OPENSPEC_SKILLS["planner"]:
             os.symlink("../../.agents/skills/" + name, str(claude / name))
         self.assertExit(self.run_cli("join", "planner", "--harness", "claude-code"), 0)
+
+    def test_mistral_vibe_openspec_skills_in_shared_folder(self):
+        self.init_board(openspec=False)
+        add_openspec_skills(self.root, folders=(".agents/skills",))
+        self.assertExit(self.run_cli("join", "planner", "--harness", "mistral-vibe"), 0)
+
+    def test_mistral_vibe_openspec_skills_in_vibe_folder(self):
+        self.init_board(openspec=False)
+        add_openspec_skills(self.root, folders=(".vibe/skills",))
+        self.assertExit(self.run_cli("join", "runner", "--harness", "mistral-vibe"), 0)
+
+    def test_mistral_vibe_openspec_skills_split_across_folders(self):
+        self.init_board(openspec=False)
+        for folder, skill in ((".vibe/skills", "openspec-sync-specs"),
+                              (".agents/skills", "openspec-archive-change")):
+            path = self.root / folder / skill / "SKILL.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("---\nname: %s\n---\n" % skill, encoding="utf-8")
+        self.assertExit(self.run_cli("join", "archiver", "--harness", "mistral-vibe"), 0)
+
+    def test_mistral_vibe_openspec_skills_in_neither_folder(self):
+        self.init_board(openspec=False)
+        add_openspec_skills(self.root, folders=(".claude/skills",))
+        result = self.assertJoinRefused(
+            "archiver", "mistral-vibe",
+            "openspec-sync-specs and openspec-archive-change",
+            str(self.root / ".vibe/skills"),
+            str(self.root / ".agents/skills"),
+        )
+        self.assertIn("which are missing", result.stderr)
+
+    def test_pi_verifier_does_not_accept_vibe_folder_openspec_skill(self):
+        self.init_board(openspec=False)
+        add_openspec_skills(self.root, folders=(".vibe/skills",))
+        result = self.assertJoinRefused(
+            "verifier", "pi",
+            "openspec-verify-change",
+            str(self.root / ".agents/skills"),
+        )
+        self.assertNotIn(".vibe/skills", result.stderr)
+
+    def test_mistral_vibe_outdated_copy_in_vibe_folder_refuses(self):
+        cli, skill = self.releases()
+        skill.write_bytes(shipped(RUNNER))
+        self.assertExit(self.run_cli("init", cli=cli), 0)
+        add_openspec_skills(self.root)
+        self.copy(RUNNER, ".vibe/skills").write_bytes(EARLIER)
+        result = self.run_cli("join", "runner", "--harness", "mistral-vibe", cli=cli)
+        self.assertExit(result, 2)
+        self.assertIn("%s (outdated)" % RUNNER, result.stderr)
+        self.assertIn(str(self.root / ".vibe/skills"), result.stderr)
+        self.assertIn("bbrelay init", result.stderr)
+        self.assertEqual(list(self.board.roles.iterdir()), [])
+
+    def test_mistral_vibe_modified_shared_copy_does_not_block_join(self):
+        self.init_board()
+        edited = self.copy("bbrelay-planner/SKILL.md", ".agents/skills")
+        edited.write_bytes(edited.read_bytes() + b"\nEdited.\n")
+        self.assertExit(self.run_cli("join", "planner", "--harness", "mistral-vibe"), 0)
 
 
 if __name__ == "__main__":
