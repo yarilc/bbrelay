@@ -233,5 +233,148 @@ class LeaveAndReleaseTest(BoardTestCase):
         self.assertEqual(before, self.tree())
 
 
+class WorkingHeartbeatTest(BoardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.init_board()
+
+    def test_heartbeat_refreshes_alive_without_creating_note(self):
+        token = self.join("runner")
+        old = time.time() - 300
+        os.utime(str(self.board.heartbeat_path("runner")), (old, old))
+        self.assertGreater(bbrelay.heartbeat_age(self.board, "runner"), 250)
+        result = self.run_cli("heartbeat", "--as", "runner:" + token)
+        self.assertExit(result, 0)
+        self.assertIn("Heartbeat recorded for runner.", result.stdout)
+        self.assertLess(bbrelay.heartbeat_age(self.board, "runner"), 60)
+        self.assertFalse((self.board.roles / "runner.note").exists())
+
+    def test_heartbeat_with_note_trims_and_preserves_when_omitted(self):
+        token = self.join("runner")
+        old = time.time() - 300
+        os.utime(str(self.board.heartbeat_path("runner")), (old, old))
+        result = self.run_cli("heartbeat", "--as", "runner:" + token,
+                              "--note", "  running test suite  ")
+        self.assertExit(result, 0)
+        self.assertIn("Heartbeat recorded for runner: running test suite.", result.stdout)
+        self.assertLess(bbrelay.heartbeat_age(self.board, "runner"), 60)
+        self.assertEqual((self.board.roles / "runner.note").read_text(encoding="utf-8"),
+                         "running test suite\n")
+        os.utime(str(self.board.heartbeat_path("runner")), (old, old))
+        again = self.run_cli("heartbeat", "--as", "runner:" + token)
+        self.assertExit(again, 0)
+        self.assertIn("Heartbeat recorded for runner.", again.stdout)
+        self.assertLess(bbrelay.heartbeat_age(self.board, "runner"), 60)
+        self.assertEqual((self.board.roles / "runner.note").read_text(encoding="utf-8"),
+                         "running test suite\n")
+
+    def test_invalid_notes_refused_without_touching_alive_or_note(self):
+        token = self.join("runner")
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + token,
+                                     "--note", "initial note"), 0)
+        old = time.time() - 300
+        os.utime(str(self.board.heartbeat_path("runner")), (old, old))
+        before_mtime = self.board.heartbeat_path("runner").stat().st_mtime
+        bad_notes = ("", "   ", "line1\nline2", "a\rb", "a\tb", "bell\x07", "x" * 201)
+        for bad in bad_notes:
+            with self.subTest(bad=bad):
+                result = self.run_cli("heartbeat", "--as", "runner:" + token, "--note", bad)
+                self.assertExit(result, 2)
+                self.assertIn("--note", result.stderr)
+                self.assertEqual(self.board.heartbeat_path("runner").stat().st_mtime, before_mtime)
+                self.assertEqual((self.board.roles / "runner.note").read_text(encoding="utf-8"),
+                                 "initial note\n")
+
+    def test_heartbeat_wrong_token_and_unregistered_role(self):
+        self.join("runner")
+        before = self.tree()
+        wrong = self.run_cli("heartbeat", "--as", "runner:" + "0" * 32, "--note", "ok")
+        self.assertExit(wrong, 2)
+        self.assertIn("token does not match", wrong.stderr)
+        unreg = self.run_cli("heartbeat", "--as", "planner:abc", "--note", "ok")
+        self.assertExit(unreg, 2)
+        self.assertIn("not registered", unreg.stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_note_cleared_on_lifecycle_events_and_kept_on_refused_report(self):
+        coordinator = self.join("coordinator")
+        runner = self.join("runner")
+        self.add_unit("add-foo", 1, planned=True)
+        note_file = self.board.roles / "runner.note"
+
+        # Accepted report clears note; refused report keeps note.
+        assignment = self.assign("runner")
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + runner,
+                                     "--note", "implementing"), 0)
+        self.assertTrue(note_file.exists())
+        refused = self.run_cli("report", "pass", "--file", "-", "--as", "runner:" + runner,
+                               "--assignment", "%06d" % assignment, stdin="bad outcome\n")
+        self.assertExit(refused, 2)
+        self.assertTrue(note_file.exists())
+        accepted = self.run_cli("report", "blocked", "--file", "-", "--as", "runner:" + runner,
+                                "--assignment", "%06d" % assignment, stdin="question\n")
+        self.assertExit(accepted, 0)
+        self.assertFalse(note_file.exists())
+
+        # Revoke clears note.
+        self.assign("runner")
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + runner,
+                                     "--note", "slow step"), 0)
+        self.assertTrue(note_file.exists())
+        self.assertExit(self.run_cli("revoke", "--as", "coordinator:" + coordinator), 0)
+        self.assertFalse(note_file.exists())
+
+        # Leave clears note.
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + runner,
+                                     "--note", "leaving soon"), 0)
+        self.assertExit(self.run_cli("leave", "--as", "runner:" + runner), 0)
+        self.assertFalse(note_file.exists())
+
+        # Join clears leftover note.
+        note_file.write_text("stale leftover\n", encoding="utf-8")
+        runner = self.join("runner")
+        self.assertFalse(note_file.exists())
+
+        # remove_registration (release path) clears note.
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + runner,
+                                     "--note", "before release"), 0)
+        bbrelay.remove_registration(self.board, "runner")
+        self.assertFalse(note_file.exists())
+
+        # unit abandon closing an open assignment clears worker note.
+        runner = self.join("runner")
+        self.assign("runner")
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + runner,
+                                     "--note", "before abandon"), 0)
+        self.assertTrue(note_file.exists())
+        pid, descriptor = pty.fork()
+        if pid == 0:
+            os.chdir(str(self.root))
+            os.execve(sys.executable, [sys.executable, "-I", str(BIN),
+                                       "unit", "abandon", "add-foo"],
+                      clean_environment())
+        output = b""
+        answered = False
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            ready, _, _ = select.select([descriptor], [], [], 0.5)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(descriptor, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            output += chunk
+            if not answered and b"to confirm:" in output:
+                os.write(descriptor, b"add-foo\n")
+                answered = True
+        _, status = os.waitpid(pid, 0)
+        os.close(descriptor)
+        self.assertEqual(os.WEXITSTATUS(status), 0, output.decode("utf-8", "replace"))
+        self.assertFalse(note_file.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

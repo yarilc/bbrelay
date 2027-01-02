@@ -15,8 +15,7 @@ turns on this workspace through the `bbrelay` CLI, one per role.
 1. Run `bbrelay join coordinator` from the workspace.
 2. If it fails, tell the operator what it printed, including who holds the
    role, and stop. Do not act as coordinator.
-3. Otherwise keep the session token it prints, and say that you are
-   registered as coordinator.
+3. Keep the session token and say that you are registered as coordinator.
 
 ## Loop
 
@@ -30,8 +29,7 @@ turns on this workspace through the `bbrelay` CLI, one per role.
   yet: run the same command again, the same way, and do nothing else.
 - Read every report and choose the next step:
   - planner `done`: check the plan, then assign the runner;
-  - runner `done`: assign the verifier;
-  - verifier `pass`: assign the archiver;
+  - runner `done`: assign verifier; verifier `pass`: assign archiver;
   - verifier `fail`: assign the planner when the plan is wrong, or the
     runner when the fix fits the plan;
   - `blocked`: answer in a new assignment, or ask the operator when only
@@ -40,9 +38,11 @@ turns on this workspace through the `bbrelay` CLI, one per role.
   run `bbrelay revoke`; for more time, assign the step again with a new
   `--deadline`. Before revoking, do not `wait`: it exits with 4 at once. If
   `revoke` finds no open assignment, the report arrived: `wait` delivers it.
-- When a unit is escalated after its fifth failed verification, tell the
-  operator, naming `bbrelay unit resume <name>` and
-  `bbrelay unit abandon <name>`, which only the operator runs.
+- When `wait` exits with code 5 (worker unregistered or stale with
+  `--stale <duration>`), check `bbrelay status`, ask the operator, and
+  revoke with `bbrelay revoke` only when needed; never revoke automatically.
+- After five failed verifications, the unit is escalated: tell the operator,
+  naming `bbrelay unit resume <name>` and `bbrelay unit abandon <name>`.
 
 ## Contract
 

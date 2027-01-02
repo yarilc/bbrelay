@@ -6,8 +6,33 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `bbrelay heartbeat --as <role>:<token> [--note <text>]` refreshes
+  `.bbrelay/roles/<role>.alive` during long tasks without a background
+  daemon, and optionally writes a validated single-line status note (at
+  most 200 characters, no control characters) atomically to
+  `.bbrelay/roles/<role>.note`. Omitting `--note` keeps any existing note;
+  notes are cleared on `join`, accepted `report`, `revoke`, `leave`,
+  `release`, and `unit abandon` closing an open assignment.
+- Coordinator liveness detection in `bbrelay wait`: exit code `5` when the
+  assigned worker's registration disappears (with `inotify` watching
+  `.bbrelay/roles/` as well as `.bbrelay/log/`) or when `--stale <duration>`
+  is given and the worker's heartbeat is missing or reaches `<duration>`.
+  `wait` stays stateless, prints the worker's last note when stale and the
+  coordinator role card, and never revokes automatically.
+
 ### Changed
 
+- `bbrelay status` shows each registration's active status note alongside
+  its heartbeat age when present; `EXIT_CODES_HELP` and `README.md` list
+  exit code `5` and `bbrelay heartbeat`.
+- The four worker skills (`bbrelay-planner`, `bbrelay-runner`,
+  `bbrelay-verifier`, `bbrelay-archiver`) and their role cards include
+  periodic `bbrelay heartbeat` usage during long tasks; `bbrelay-coordinator`
+  and the coordinator role card cover `--stale <duration>` and exit code `5`
+  (never revoking automatically). After updating, run `bbrelay init` to
+  replace the earlier copies of the five role skills.
 - `bbrelay assign` and `bbrelay report` print the session harness's full
   wait instruction (falling back to the bare `wait` command when the stored
   harness id is unknown) followed by the wait exit-code summary, matching

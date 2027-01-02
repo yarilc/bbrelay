@@ -116,6 +116,26 @@ class BoardStatusTest(BoardTestCase):
         self.assertIn("Current unit: none", output)
         self.assertIn("Queue: empty", output)
 
+    def test_status_shows_active_heartbeat_note_and_ignores_malformed(self):
+        token = self.join("runner", harness="codex")
+        without = self.run_cli("status").stdout
+        self.assertNotIn("note:", without)
+        self.assertExit(self.run_cli("heartbeat", "--as", "runner:" + token,
+                                     "--note", "building Rocky Linux 9 check"), 0)
+        with_note = self.run_cli("status").stdout
+        self.assertRegex(
+            with_note,
+            r"runner\s+codex\s+token \w+\.\.\.\s+heartbeat \d+ s ago  "
+            r"note: building Rocky Linux 9 check")
+        # Malformed or empty .note files are safely ignored.
+        note_path = self.board.roles / "runner.note"
+        for raw in (b"", b"   \n", b"bad\x07note\n", b"\xff\xfe"):
+            with self.subTest(raw=raw):
+                note_path.write_bytes(raw)
+                result = self.run_cli("status")
+                self.assertExit(result, 0)
+                self.assertNotIn("note:", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
