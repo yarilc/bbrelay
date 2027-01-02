@@ -75,6 +75,21 @@ class OneSessionPerRoleTest(BoardTestCase):
         self.assertEqual(before, self.tree())
         self.assertEqual(list(self.board.roles.iterdir()), [])
 
+    def test_join_wait_instruction_matches_recorded_harness(self):
+        for harness in ("codex", "rovodev"):
+            with self.subTest(harness=harness):
+                result = self.run_cli("join", "runner", "--harness", harness)
+                self.assertExit(result, 0)
+                token = next(line.split(": ", 1)[1] for line in result.stdout.splitlines()
+                             if line.startswith("Session token: "))
+                registration = bbrelay.read_registration(self.board, "runner")
+                self.assertEqual(registration["harness"], harness)
+                self.assertIn("Wait for your turn. %s"
+                              % bbrelay.wait_instruction(registration["harness"], "runner", token),
+                              result.stdout)
+                self.assertIn(bbrelay.WAIT_RESULTS, result.stdout)
+                self.assertExit(self.run_cli("leave", "--as", "runner:" + token), 0)
+
 
 class SessionTokenTest(BoardTestCase):
     def setUp(self):

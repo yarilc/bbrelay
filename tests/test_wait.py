@@ -199,11 +199,18 @@ class RoleCardTest(BoardTestCase):
         if role == "coordinator":
             self.assertIn("`bbrelay assign <role> --file <brief> --as coordinator:%s`" % token,
                           card)
+            self.assertIn("- After `bbrelay assign`, start `bbrelay wait` immediately in the "
+                          "same turn to wait for the report.", card)
         else:
+            self.assertIn("- Turn: act on the delivered assignment immediately; do not end your "
+                          "turn to announce that you are starting work.", card)
             self.assertIn("`bbrelay report <outcome> --file <report> --as %s:%s "
                           "--assignment %s`" % (role, token, label), card)
+            self.assertIn("- After `bbrelay report`, start `bbrelay wait` immediately in the "
+                          "same turn for your next turn.", card)
             self.assertIn("- Outcomes: %s." % ", ".join(bbrelay.OUTCOMES[role]), card)
             self.assertIn("- Skills: %s." % ", ".join(bbrelay.OPENSPEC_SKILLS[role]), card)
+        self.assertIn("- " + bbrelay.WAIT_RESULTS, card)
         self.assertIn("never push", card)
 
     def test_each_worker_delivery_ends_with_its_card(self):
@@ -252,6 +259,18 @@ class RoleCardTest(BoardTestCase):
                               "--timeout", "1")
         self.assertExit(result, 3)
         self.assertNotIn("Role card", result.stdout)
+
+    def test_codex_worker_delivery_includes_codex_wait_warning(self):
+        bbrelay.remove_registration(self.board, "runner")
+        token = self.join("runner", harness="codex")
+        assignment = self.assign("runner", unit="add-foo", body="Implement add-foo.\n")
+        result = self.run_cli("wait", "--as", "runner:" + token, "--timeout", "5")
+        self.assertExit(result, 0)
+        self.assertIn(bbrelay.wait_instruction("codex", "runner", token), result.stdout)
+        self.assertIn("Codex never notifies when a background terminal exits", result.stdout)
+        self.assertIn("NEVER end your turn while `bbrelay wait` is still running", result.stdout)
+        self.assertIn("- " + bbrelay.WAIT_RESULTS, result.stdout)
+        self.assertIn("--assignment %06d" % assignment, result.stdout)
 
 
 if __name__ == "__main__":

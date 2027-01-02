@@ -167,6 +167,7 @@ class ReadmeTest(BoardTestCase):
 
     def test_wait_instructions_and_setup_match_the_profiles(self):
         text = " ".join(self.section("## Harnesses").split())
+        self.assertIn("`join`, `assign` and `report`", text)
         for identifier, profile in bbrelay.HARNESSES.items():
             instruction = bbrelay.wait_instruction(identifier, "<role>", "<token>")
             self.assertIn("**%s:** %s" % (profile["name"], instruction), text, identifier)

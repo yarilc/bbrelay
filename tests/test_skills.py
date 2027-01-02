@@ -168,14 +168,20 @@ class SkillFilesTest(unittest.TestCase):
                 body = flat(split(self.read(role))[1])
                 self.assertIn("Exit code 3 from `bbrelay wait` means no turn yet: run the same "
                               "command again, the same way, and do nothing else.", body)
+                self.assertIn("Act immediately: do not end your turn to announce that you are "
+                              "starting work.", body)
                 self.assertIn("`bbrelay report <outcome> --file <report> --as %s:<token> "
                               "--assignment <number>`" % role, body)
+                self.assertIn("After `bbrelay report`, start `bbrelay wait` immediately in the "
+                              "same turn, following your harness's wait instruction.", body)
                 for outcome in bbrelay.OUTCOMES[role]:
                     self.assertIn("`%s`" % outcome, body)
 
     def test_coordinator_loop(self):
         body = flat(split(self.read("coordinator"))[1])
         for text in ("bbrelay unit add <name>", "bbrelay assign <role>",
+                     "After `bbrelay assign`, start `bbrelay wait` immediately in the same turn, "
+                     "following your harness's wait instruction.",
                      "verifier `fail`: assign the planner when the plan is wrong, or the runner "
                      "when the fix fits the plan", "bbrelay unit resume <name>",
                      "bbrelay unit abandon <name>", "code 4", "bbrelay revoke",
@@ -258,6 +264,39 @@ class RoleCardMatchesTheSkillsTest(unittest.TestCase):
                 if role == "archiver":
                     self.assertIn("with `git merge --no-ff` in every repository", card)
                     self.assertIn("Delete no branch.", card)
+
+    def test_worker_card_turn_and_wait_instructions(self):
+        token = "f" * 32
+        for role in bbrelay.WORKERS:
+            for harness in ("claude-code", "codex"):
+                with self.subTest(role=role, harness=harness):
+                    card = bbrelay.role_card(role, harness, token, "add-foo", "000007")
+                    self.assertIn("- Turn: act on the delivered assignment immediately; do not "
+                                  "end your turn to announce that you are starting work.", card)
+                    self.assertIn("- After `bbrelay report`, start `bbrelay wait` immediately "
+                                  "in the same turn for your next turn. %s"
+                                  % bbrelay.wait_instruction(harness, role, token), card)
+                    self.assertIn("- " + bbrelay.WAIT_RESULTS, card)
+
+    def test_coordinator_card_wait_instruction_without_worker_turn_bullet(self):
+        token = "f" * 32
+        for harness in ("claude-code", "codex"):
+            with self.subTest(harness=harness):
+                card = bbrelay.role_card("coordinator", harness, token, "add-foo")
+                self.assertIn("- After `bbrelay assign`, start `bbrelay wait` immediately in "
+                              "the same turn to wait for the report. %s"
+                              % bbrelay.wait_instruction(harness, "coordinator", token), card)
+                self.assertIn("- " + bbrelay.WAIT_RESULTS, card)
+                self.assertNotIn("- Turn:", card)
+
+    def test_card_unknown_harness_fallback(self):
+        token = "f" * 32
+        for role in bbrelay.ROLES:
+            with self.subTest(role=role):
+                card = bbrelay.role_card(role, "unknown", token, "add-foo", "000007")
+                self.assertIn("Run `bbrelay wait --timeout 3600 --as %s:%s`." % (role, token),
+                              card)
+                self.assertIn("- " + bbrelay.WAIT_RESULTS, card)
 
 
 if __name__ == "__main__":

@@ -25,8 +25,9 @@ turns on this workspace through the `bbrelay` CLI, one per role.
   `--repos <a,b>` for its repositories and `--planned` when it needs no plan.
 - Assign each step with `bbrelay assign <role> --file <brief> --as coordinator:<token>`.
   `bbrelay status` shows the roles that the cycle allows next.
-- After each assignment, wait exactly as `join` said. Exit code 3 means no
-  report yet: run the same command again and do nothing else.
+- After `bbrelay assign`, start `bbrelay wait` immediately in the same turn,
+  following your harness's wait instruction. Exit code 3 means no report
+  yet: run the same command again, the same way, and do nothing else.
 - Read every report and choose the next step:
   - planner `done`: check the plan, then assign the runner;
   - runner `done`: assign the verifier;
@@ -45,9 +46,8 @@ turns on this workspace through the `bbrelay` CLI, one per role.
 
 ## Contract
 
-- Edit no repository. Write briefs outside the unit's repositories, or pass
-  `--file -` with the text on standard input.
-- Give each worker one step of the current unit, inside its own role.
+- Edit no repository. Give each worker one step of the current unit, inside
+  its own role; write briefs outside its repositories, or pass `--file -`.
 
 ## Limits for every role
 

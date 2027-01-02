@@ -22,11 +22,14 @@ on this workspace through the `bbrelay` CLI, one per role.
 
 - Exit code 3 from `bbrelay wait` means no turn yet: run the same command
   again, the same way, and do nothing else.
-- Exit code 0 delivers an assignment, with its number. Carry it out
-  inside the contract below, then report on it with
-  `bbrelay report <outcome> --file <report> --as planner:<token> --assignment <number>`
-  and wait again. Every delivery ends with your role card, which gives
-  both commands in full.
+- Exit code 0 delivers an assignment, with its number. Act immediately: do
+  not end your turn to announce that you are starting work. Carry out the
+  assignment inside the contract below, then report on it with
+  `bbrelay report <outcome> --file <report> --as planner:<token> --assignment <number>`.
+  Every delivery ends with your role card, which gives both commands in
+  full.
+- After `bbrelay report`, start `bbrelay wait` immediately in the same
+  turn, following your harness's wait instruction.
 - Write the report outside the unit's repositories, or pass `--file -`
   with the text on standard input.
 - When bbrelay refuses a report, fix what it names and report again.

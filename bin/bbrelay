@@ -89,13 +89,15 @@ HARNESSES = {
         "by_name": False,
         "strategy": "Yielding command session",
         "timeout": 3600,
-        "wait": "If your shell tools run from code cells, do it all in one cell that starts "
-                "with `// @exec: {{\"yield_time_ms\": 3660000}}`: start `{command}` with "
-                "`exec_command`, then call `write_stdin` on that session with empty `chars` "
-                "and `yield_time_ms: 300000`, in a loop until the command exits, and only then "
-                "end the cell. Otherwise make the same calls directly, with "
-                "`yield_time_ms: 3660000` on `write_stdin`, and call it again until the "
-                "command exits.",
+        "wait": "Codex never notifies when a background terminal exits: start `bbrelay wait` "
+                "immediately in the same turn and NEVER end your turn while `bbrelay wait` is "
+                "still running. If your shell tools run from code cells, do it all in one cell "
+                "that starts with `// @exec: {{\"yield_time_ms\": 3660000}}`: start `{command}` "
+                "with `exec_command`, then call `write_stdin` on that session with empty "
+                "`chars` and `yield_time_ms: 300000`, staying in the `write_stdin` loop in that "
+                "cell until `bbrelay wait` exits, and only then end the cell. Otherwise make "
+                "the same calls directly, with `yield_time_ms: 3660000` on `write_stdin`, and "
+                "stay in the `write_stdin` loop until `bbrelay wait` exits.",
         "setup": "When the shell tools do not run from code cells, raise "
                  "`background_terminal_max_timeout` in the session's Codex configuration to "
                  "3660000 milliseconds: `background_terminal_max_timeout = 3660000` in "
@@ -868,9 +870,12 @@ def wait_command(identifier, role, token):
 
 
 def wait_instruction(identifier, role, token):
-    """The wait instruction that `join` prints for a harness (design D7)."""
+    """The wait instruction for a harness, falling back when unknown (design D7)."""
     command = wait_command(identifier, role, token)
-    return HARNESSES[identifier]["wait"].format(command=command)
+    profile = HARNESSES.get(identifier or "")
+    if profile is None:
+        return "Run `%s`." % command
+    return profile["wait"].format(command=command)
 
 
 def skill_invocation(identifier, skill):
@@ -930,12 +935,14 @@ RELEASED_FINGERPRINTS = {
     "bbrelay-archiver/SKILL.md": (
         "011e054cfe01d7cb99d27d44a5ae6bbce635ab01f5a793d131a5c36d64091878",
         "b2dcdb298ee811ee465e6c6346755056295c9c58f953829555c54bc648a13e27",
+        "d846a35536c99fbf3ead0976a11024e8c263d4f6238c44b88551a03cdff60d50",
     ),
     "bbrelay-archiver/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-coordinator/SKILL.md": (
         "1e42a48472856f82e41a31d421230f0939ef1f124e31567890c89595699bca2a",
+        "7899471f34ef80c4199918295959944c532116b0077c2964c929e672841301c9",
     ),
     "bbrelay-coordinator/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
@@ -947,12 +954,14 @@ RELEASED_FINGERPRINTS = {
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-planner/SKILL.md": (
+        "5d14068141e87995778d0a412d6b0294bc6eb6ffc8771509eba329b0a5e8c1f9",
         "ef2de69071a60fb9dd0e6e22fc480501ec02e49be6fab95bf5f8f4668f12916c",
     ),
     "bbrelay-planner/agents/openai.yaml": (
         "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ),
     "bbrelay-runner/SKILL.md": (
+        "aef4372e8f450a9879ebecb0de4eb71d6a533fac23a170ed1f128061dccaf07c",
         "b9460d40fa36342b03c4260cc70bc72304d463ae0c69b814fc001027b1680c47",
         "ca7cb2b87e2762005a7d34b6911ed07480076e6e4b46f89334ec8e8718ee17b5",
     ),
@@ -961,6 +970,7 @@ RELEASED_FINGERPRINTS = {
     ),
     "bbrelay-verifier/SKILL.md": (
         "7dc8ee82bf22e6b24bdb1944d531da24d607c45196e38afd200495da322f10ee",
+        "aa8cba89bb7fb17e156d736f652c14dc9ea15323b76692c6f4c929f52f9250ab",
         "ebcf304cd73bf04aa613b6b872ab84ae205c0361ef4f8e41834fcac878320371",
     ),
     "bbrelay-verifier/agents/openai.yaml": (
@@ -1131,21 +1141,22 @@ def role_card(role, harness, token, unit=None, assignment=None):
     action = ("tell the operator and name the request" if role == "coordinator"
               else "report blocked and name the request")
     lines.append("- Limits: " + SHARED_LIMITS % action)
-    if harness in HARNESSES:
-        waiting = wait_instruction(harness, role, token)
-    else:
-        waiting = "Run `%s`." % wait_command(harness, role, token)
+    waiting = wait_instruction(harness, role, token)
     if role == "coordinator":
         lines.append("- Assign: `bbrelay assign <role> --file <brief> --as %s`, adding "
                      "`--deadline <duration>` when the report is due by a time. Revoke: "
                      "`bbrelay revoke --as %s`." % (session_value, session_value))
-        lines.append("- After each assignment, wait for the report. %s" % waiting)
+        lines.append("- After `bbrelay assign`, start `bbrelay wait` immediately in the same "
+                     "turn to wait for the report. %s" % waiting)
     else:
+        lines.append("- Turn: act on the delivered assignment immediately; do not end your "
+                     "turn to announce that you are starting work.")
         lines.append("- Report: `bbrelay report <outcome> --file <report> --as %s "
                      "--assignment %s`, with the report outside the unit's repositories, or "
                      "`--file -` and the text on standard input."
                      % (session_value, assignment or "<number>"))
-        lines.append("- Then wait for your next turn. %s" % waiting)
+        lines.append("- After `bbrelay report`, start `bbrelay wait` immediately in the same "
+                     "turn for your next turn. %s" % waiting)
     lines.append("- " + WAIT_RESULTS)
     return "\n".join(lines) + "\n"
 
@@ -1709,7 +1720,8 @@ def command_assign(arguments):
     print("Assigned the %s on %s as message %06d%s." % (
         target, unit.name, number,
         ", due at %s" % iso(moment + duration) if duration else ""))
-    print("Wait for the report: `%s`." % wait_command(registration.get("harness"), role, token))
+    print("Wait for the report. %s" % wait_instruction(registration.get("harness"), role, token))
+    print(WAIT_RESULTS)
     return EXIT_OK
 
 
@@ -1763,8 +1775,9 @@ def command_report(arguments):
           % (outcome, assignment.get("unit", "no unit"), number))
     if commits:
         print("Recorded commits: %s." % describe_commits(commits))
-    print("Wait for your next assignment: `%s`."
-          % wait_command(registration.get("harness"), role, token))
+    print("Wait for your next assignment. %s"
+          % wait_instruction(registration.get("harness"), role, token))
+    print(WAIT_RESULTS)
     return EXIT_OK
 
 
